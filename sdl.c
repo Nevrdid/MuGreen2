@@ -94,6 +94,7 @@ static Uint32	g_list_nav_next = 0;
 #define ACTION_OVERLAY_DURATION_MS	1400
 static int	g_page_indicator_page = -1;
 static Uint32	g_page_indicator_until = 0;
+static int	g_page_indicator_pending = 0;
 static char	g_action_message[80] = "";
 static Uint32	g_action_message_until = 0;
 /* SDL presents the logical content framebuffer with one final transform. */
@@ -1590,6 +1591,11 @@ static int	Render( Green_RTD *rtd, int *failed_page )
 				rtd->c_background.r, rtd->c_background.g, rtd->c_background.b));
 	}
 
+	if (Green_IsDocValid(rtd) && g_page_indicator_pending)
+	{
+		g_page_indicator_until = SDL_GetTicks() + PAGE_INDICATOR_DURATION_MS;
+		g_page_indicator_pending = 0;
+	}
 	if (g_overlay_fb)
 	{
 		SDL_FillRect(g_overlay_fb, NULL,
@@ -2152,7 +2158,8 @@ int	Green_SDL_Main( Green_RTD *rtd )
 		if (Green_IsDocValid(rtd) && rtd->doc->page_cur != g_page_indicator_page)
 		{
 			g_page_indicator_page = rtd->doc->page_cur;
-			g_page_indicator_until = SDL_GetTicks() + PAGE_INDICATOR_DURATION_MS;
+			g_page_indicator_pending = 1;
+			flags |= FLAG_RENDER;
 		}
 		if (flags & FLAG_RENDER)
 		{

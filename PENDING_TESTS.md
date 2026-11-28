@@ -60,6 +60,7 @@ This file is the practical verification queue for MuGreen2. Keep it in sync with
 - [ ] Verify pages 1–2, 3–4, etc. remain fixed pairing slots: an incompatible pair becomes two separate stops, and page 2 must never pair with page 3.
 - [ ] Verify a later compatible fixed pair still displays together after an earlier pair is split.
 - [ ] Verify unpaired pages retain the normal dual-page slot scale, including fit modes, zoom anchoring, pan bounds, page indicator, and page-turn entry.
+- [ ] Verify a one-page PDF in dual-page mode is treated as one unpaired virtual spread slot and uses the same dual-page scale.
 - [ ] Test navigation across paired-to-unpaired, unpaired-to-paired, and consecutive-unpaired groups using both D-pad and shoulder controls in LTR and RTL.
 - [ ] Verify a D-pad page turn is accepted within 8 logical pixels of the relevant edge, but scrolling still occurs when farther away; test all four directions and both single-page and spread stops.
 - [ ] Recheck mixed page sizes, first/last pages, horizontal/vertical layout changes, and zooming; pairing must not change merely because of zoom.

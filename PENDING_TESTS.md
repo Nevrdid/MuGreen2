@@ -60,7 +60,7 @@ This file is the practical verification queue for MuGreen2. Keep it in sync with
 - [ ] Verify unpaired pages retain the normal dual-page slot scale, including fit modes, zoom anchoring, pan bounds, page indicator, and page-turn entry.
 - [ ] Verify a one-page PDF in dual-page mode is treated as one unpaired virtual spread slot and uses the same dual-page scale.
 - [ ] Test navigation across paired-to-unpaired, unpaired-to-paired, and consecutive-unpaired groups using both D-pad and shoulder controls in LTR and RTL.
-- [ ] Recheck RTL Up/Down page progression at reader rotation 0° and at rotated orientations; the previous note that this behaviour was confirmed correct was mistaken.
+- [ ] Verify RTL D-pad page-turn progression: Down/Right advances and Up/Left goes back at page edges in single-page mode and both spread orientations, at reader rotations 0°, 90°, 180° and 270°. Ordinary panning direction must remain unchanged.
 - [ ] Verify a D-pad page turn is accepted within 8 logical pixels of the relevant edge, but scrolling still occurs when farther away; test all four directions and both single-page and spread stops.
 - [ ] Recheck compatible pairs with different dimensions on the non-stacking axis, first/last pages, horizontal/vertical layout changes, and zooming; incompatible pairs must remain separate, and pairing must not change merely because of zoom.
 

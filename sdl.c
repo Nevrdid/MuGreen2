@@ -934,7 +934,7 @@ static double LogicalPDFPageScale(Green_RTD *rtd, SDL_Surface *display)
     double page_w, page_h, fit_w, fit_h, base_scale;
     int lp, rp, lw, lh, rw, rh, vertical;
 
-    if (rtd->side_by_side && doc->page_count > 1) {
+    if (rtd->side_by_side && doc->page_count > 0) {
         if (GetLogicalSpreadMetrics(rtd, display, &base_scale, &lp, &rp,
             &lw, &lh, &rw, &rh, &vertical))
             return base_scale;

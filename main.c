@@ -48,8 +48,6 @@ const char	*help_text =
 "    -no-control-rotation        keep controls fixed when rotating the reader\n"
 "    -fullscreen                 to startup in fullscreen mode\n"
 "    -no-fullscreen              to startup in window mode\n"
-"    -width=<width>              to specify the window width (in pixels)\n"
-"    -height=<height>            to specify the window height (in pixels)\n"
 "    -cache=<MB>                 MuPDF store size in MiB (default: 32)\n"
 "    -help                       shows this help\n"
 "    -version                    displays version information\n"
@@ -92,29 +90,6 @@ double	ReadFraction( char *str )
 	return res;
 }
 
-/* Parse a window dimension without allowing strtol overflow or a
- * narrowing conversion to wrap. Zero retains SDL's automatic-size meaning. */
-static int ReadDimension( const char *str, unsigned short *value )
-{
-	unsigned int parsed = 0;
-	const unsigned char *p = (const unsigned char *)str;
-
-	if (!p || !*p || !value)
-		return 0;
-	for (; *p; p++)
-	{
-		unsigned int digit;
-		if (*p < '0' || *p > '9')
-			return 0;
-		digit = *p - '0';
-		if (parsed > (65535u - digit) / 10u)
-			return 0;
-		parsed = parsed * 10u + digit;
-	}
-	*value = (unsigned short)parsed;
-	return 1;
-}
-
 int	main( int argc, char *argv[] )
 {
 	Green_RTD	rtd;
@@ -124,8 +99,6 @@ int	main( int argc, char *argv[] )
 	char *pdf_file = NULL;
 	
 	rtd.flags = 0;
-	rtd.width = 0;
-	rtd.height = 0;	
 	rtd.doc = NULL;
 	rtd.c_background.r = 0x30;
 	rtd.c_background.g = 0xD0;
@@ -236,18 +209,6 @@ int	main( int argc, char *argv[] )
 				err = -1;
 			
 			rtd.zoomstep += 1;
-		}
-		else if (!strncmp( opt, "width=", 6 ))
-		{
-			opt += 6;
-			if (!ReadDimension( opt, &rtd.width ))
-				err = -1;
-		}
-		else if (!strncmp( opt, "height=", 7 ))
-		{
-			opt += 7;
-			if (!ReadDimension( opt, &rtd.height ))
-				err = -1;
 		}
 		else if (!strncmp( opt, "cache=", 6 ))
 		{

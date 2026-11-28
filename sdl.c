@@ -2310,8 +2310,7 @@ int	Green_SDL_Main( Green_RTD *rtd )
 						{
 							Green_Document *doc = rtd->doc;
 							if (rtd->side_by_side && doc->page_count > 1) {
-								if (ZoomLogicalPDFSpread(rtd, display, 1.0 / rtd->zoomstep)
-									) flags |= FLAG_RENDER;
+								if (ZoomLogicalPDFSpread(rtd, display, 1.0 / rtd->zoomstep)) flags |= FLAG_RENDER;
 							} else if (ZoomLogicalPDFPage(rtd, display, 1.0 / rtd->zoomstep)) flags |= FLAG_RENDER;
 						}
 						g_y_held = false;
@@ -2322,8 +2321,7 @@ int	Green_SDL_Main( Green_RTD *rtd )
 						{
 							Green_Document *doc = rtd->doc;
 							if (rtd->side_by_side && doc->page_count > 1) {
-								if (ZoomLogicalPDFSpread(rtd, display, rtd->zoomstep)
-									) flags |= FLAG_RENDER;
+								if (ZoomLogicalPDFSpread(rtd, display, rtd->zoomstep)) flags |= FLAG_RENDER;
 							} else if (ZoomLogicalPDFPage(rtd, display, rtd->zoomstep)) flags |= FLAG_RENDER;
 						}
 						g_x_held = false;

@@ -1004,9 +1004,8 @@ static int ScrollLogicalPDFPage(Green_RTD *rtd, SDL_Surface *display, Uint8 butt
 	doc->yoffset = old_y;
 
 	/* Handle each axis independently. If the page fits within the logical
-	 * viewport on that axis, there is no panning to do and D-pad input
-	 * changes page immediately. If it overflows, pan until the corresponding
-	 * edge is reached; only a further press changes page. */
+	 * viewport on that axis, D-pad input changes page immediately. Otherwise,
+	 * panning continues until the viewport is within the edge tolerance. */
 	if ((logical_dx < 0 && ((max_x > 0 && old_x <= LOGICAL_PAGE_EDGE_TOLERANCE)
 			|| page_w <= display->w))
 		|| (logical_dx > 0 && ((max_x > 0 && max_x - old_x <= LOGICAL_PAGE_EDGE_TOLERANCE)
@@ -1120,6 +1119,8 @@ static int GetLogicalSpreadMetrics(Green_RTD *rtd, SDL_Surface *display,
     double base_scale;
     int check_lw, check_lh, check_rw, check_rh;
     if (!rtd->side_by_side || doc->page_count < 2) return 0;
+    /* Keep the original fixed slots: (0,1), (2,3), and so on. A mismatch
+     * splits that slot; it never shifts either page into another pair. */
     if (doc->page_cur % 2 == 0) {
         *lp = doc->page_cur;
         *rp = doc->page_cur + 1;
@@ -1210,8 +1211,7 @@ static int LogicalSpreadPageTurn(Green_RTD *rtd, SDL_Surface *display,
     spread_h = vertical ? lh + rh : (lh > rh ? lh : rh);
 
     /* Match the renderer's page positions, then choose the page whose
-     * centre is furthest top-right: smaller centre Y wins; on a tie,
-     * larger centre X wins. */
+     * centre is highest; on a vertical tie, choose the reading-side page. */
     if (vertical) {
         lx = (spread_w - lw) / 2;
         ly = 0;

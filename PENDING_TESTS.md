@@ -40,7 +40,9 @@ This file is the practical verification queue for MuGreen2. Keep it in sync with
 ### Persistence and settings retest
 
 - [ ] Rebuild and confirm the dual-page preference is saved immediately when toggled and restored on the next launch.
-- [ ] Recheck document state after the strict state-format/parser changes: page, scale, X/Y offsets, rotation, and fit mode restore correctly; malformed/truncated/trailing state is rejected safely.
+- [ ] **Regression retest after parser fix:** confirm page, zoom, X/Y offsets, reader rotation, and fit mode restore from an existing version-3 state file; also verify malformed/truncated/trailing state is rejected safely.
+- [x] Confirm global dual-page enabled/disabled, spread orientation, RTL/LTR mode, and night mode preferences save and reload correctly (user-tested).
+- [ ] Confirm per-document page, zoom, pan offsets, and reader rotation restore correctly. A parser indexing bug was found and fixed in commit `08f1b6c`; device verification is still required.
 - [ ] Recheck state saving under normal exit and forced termination after the debounce/atomic-write changes.
 
 ## Corrective rendering fix — continuous dual-page spread

@@ -228,7 +228,7 @@ pb_open_result pb_open(const char *path, pb_doc **out, char *message, size_t mes
 			|| !d->page_bounds || !d->page_bounds_valid)
 		{
 			tracking_alloc_failed = 1;
-			fz_throw(ctx, FZ_ERROR_GENERIC, "out of memory tracking page warnings");
+			fz_throw(ctx, FZ_ERROR_GENERIC, "out of memory tracking per-page metadata");
 		}
 	}
 	fz_catch(ctx)
@@ -324,6 +324,7 @@ static int ensure_bounds(pb_doc *d, int pageno)
 		return 0;
 	}
 	fz_var(page);
+	fz_var(bounds);
 	fz_try(ctx)
 	{
 		page = fz_load_page(ctx, d->doc, pageno);
@@ -365,11 +366,11 @@ static int ensure_page(pb_doc *d, int pageno)
 		set_error(d, "page index is out of range");
 		return -1;
 	}
+	if (ensure_bounds(d, pageno))
+		return -1;
 	if (d->list && d->list_page == pageno)
 		return 0;
 	drop_list(d);
-	if (ensure_bounds(d, pageno))
-		return -1;
 	fz_var(page);
 	fz_var(list);
 	fz_var(dev);

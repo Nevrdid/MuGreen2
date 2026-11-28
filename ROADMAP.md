@@ -24,7 +24,7 @@ Already implemented:
 - Global night-mode, right-to-left, and dual-page preferences.
 - Dual-page preference is saved immediately when toggled.
 - Global dual-page enabled/disabled, spread orientation, RTL/LTR, and night-mode preferences have been verified by the user to save and reload correctly.
-- A document-state parser indexing bug prevented per-document page, zoom, pan, and reader rotation from restoring. Fixed in `08f1b6c`; user/device regression verification remains pending.
+- A document-state parser indexing bug prevented per-document page, zoom, pan, and reader rotation from restoring. Fixed in `08f1b6c`; the user has now confirmed that all saved per-document state restores correctly.
 - Legacy URI migration code and its documentation were removed.
 - Unified settings/document-state storage under one resolved data directory.
 - Global settings now use `<datadir>/settings`; no legacy `~/.green.settings` migration or fallback is retained.

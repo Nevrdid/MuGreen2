@@ -42,13 +42,13 @@ This file is the practical verification queue for MuGreen2. Keep it in sync with
 
 ## Corrective rendering fix — continuous dual-page spread
 
-- [ ] Build the current renderer and run the spread regression set below.
-- [ ] Zoom in/out repeatedly at each reader rotation in both LTR and RTL; the content under the screen centre must remain anchored.
-- [ ] Repeat zoom-anchor checks after panning either page to the centre, at different pan positions and near all viewport edges.
-- [ ] Rotate the handheld to match each reader rotation and confirm the first page appears on the reading side at every angle.
-- [ ] Confirm Select+B still toggles night mode.
-- [ ] Verify vertical/horizontal spread-layout toggling and persistence. (The former Select+D-pad Down manual slot-swap test is obsolete: manual spread swapping was removed.)
-- [ ] Recheck LTR/RTL ordering, compatible spreads with differing non-stacking dimensions, adaptive unpaired stops, first/last-page cases, and dual-page toggling.
+- [x] Build the current renderer and run the spread regression set below.
+- [x] Zoom in/out repeatedly at each reader rotation in both LTR and RTL; the content under the screen centre remains anchored.
+- [x] Repeat zoom-anchor checks after panning either page to the centre, at different pan positions and near all viewport edges. The anchor remains stable until normal edge clamping takes effect; the user confirmed the page/screen edges staying aligned after that is expected.
+- [x] Rotate the handheld to match each reader rotation and confirm the first page appears on the reading side at every angle.
+- [x] Confirm Select+B still toggles night mode.
+- [x] Verify vertical/horizontal spread-layout toggling and persistence. (The former Select+D-pad Down manual slot-swap test is obsolete: manual spread swapping was removed.)
+- [x] Recheck LTR/RTL ordering, compatible spreads with differing non-stacking dimensions, adaptive unpaired stops, first/last-page cases, and dual-page toggling.
 
 
 ### Adaptive dual-page grouping and edge-aware navigation
@@ -60,7 +60,7 @@ This file is the practical verification queue for MuGreen2. Keep it in sync with
 - [ ] Verify unpaired pages retain the normal dual-page slot scale, including fit modes, zoom anchoring, pan bounds, page indicator, and page-turn entry.
 - [ ] Verify a one-page PDF in dual-page mode is treated as one unpaired virtual spread slot and uses the same dual-page scale.
 - [ ] Test navigation across paired-to-unpaired, unpaired-to-paired, and consecutive-unpaired groups using both D-pad and shoulder controls in LTR and RTL.
-- [ ] Verify D-pad page-turn progression at page edges in single-page mode and both spread orientations, at reader rotations 0°, 90°, 180° and 270°: Up always goes to the previous document page and Down always goes to the next in both LTR and RTL; Left/Right follow the reading direction. Ordinary panning direction must remain unchanged.
+- [x] Verify D-pad page-turn progression at page edges in single-page mode and both spread orientations, at reader rotations 0°, 90°, 180° and 270°: Up always goes to the previous document page and Down always goes to the next in both LTR and RTL; Left/Right follow the reading direction. Ordinary panning direction remains unchanged.
 - [ ] Verify a D-pad page turn is accepted within 8 logical pixels of the relevant edge, but scrolling still occurs when farther away; test all four directions and both single-page and spread stops.
 - [ ] Recheck compatible pairs with different dimensions on the non-stacking axis, first/last pages, horizontal/vertical layout changes, and zooming; incompatible pairs must remain separate, and pairing must not change merely because of zoom.
 

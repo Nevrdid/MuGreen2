@@ -2056,27 +2056,23 @@ int	Green_SDL_Main( Green_RTD *rtd )
 	/* SDL2: window + renderer, drawing goes into an off-screen XRGB8888 framebuffer (see Present) */
 	{
 		Uint32	wflags = SDL_WINDOW_RESIZABLE;
-		int	ww = rtd->width, wh = rtd->height, ow, oh;
-		
+		int	ww, wh, ow, oh;
+		SDL_DisplayMode dm;
+
 		g_display_rotation = rtd->display_rotation & 3;
 		g_reader_rotation = Green_IsDocValid(rtd) ? (rtd->doc->rotation & 3) : 0;
 		fprintf(stderr, "MuGreen2: logical rendering pipeline active\n");
 		if (rtd->flags & GREEN_FULLSCREEN)
 			wflags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
-		if (ww <= 0 || wh <= 0)
+		if (SDL_GetDesktopDisplayMode( 0, &dm ) == 0)
 		{
-			SDL_DisplayMode	dm;
-			
-			if (SDL_GetDesktopDisplayMode( 0, &dm ) == 0)
-			{
-				if (ww <= 0) ww = dm.w;
-				if (wh <= 0) wh = dm.h;
-			}
-			else
-			{
-				if (ww <= 0) ww = 640;
-				if (wh <= 0) wh = 480;
-			}
+			ww = dm.w;
+			wh = dm.h;
+		}
+		else
+		{
+			ww = 640;
+			wh = 480;
 		}
 		
 		SDL_SetHint( SDL_HINT_RENDER_SCALE_QUALITY, "0" );

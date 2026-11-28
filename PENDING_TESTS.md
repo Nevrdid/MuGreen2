@@ -39,7 +39,6 @@ This file is the practical verification queue for MuGreen2. Keep it in sync with
 
 ### Persistence and settings retest
 
-- [ ] Rebuild and confirm the dual-page preference is saved immediately when toggled and restored on the next launch.
 - [x] Confirm global dual-page enabled/disabled, spread orientation, RTL/LTR mode, and night mode preferences save and reload correctly (user-tested).
 - [ ] Recheck state saving under normal exit and forced termination after the debounce/atomic-write changes.
 

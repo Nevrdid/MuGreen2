@@ -919,16 +919,25 @@ static int LogicalPDFPageDelta(Green_RTD *rtd, Uint8 button)
 	return page_delta;
 }
 
-/* An unmatched final page in dual-page mode occupies one slot of a spread.
- * Fit it as though the missing partner had the same dimensions, so it keeps
- * the same apparent page size as pages in complete spreads. */
+static int GetLogicalSpreadMetrics(Green_RTD *rtd, SDL_Surface *display,
+    double *scale, int *lp, int *rp, int *lw, int *lh, int *rw, int *rh,
+    int *vertical);
+
+#define LOGICAL_SPREAD_DIMENSION_TOLERANCE 2
+#define LOGICAL_PAGE_EDGE_TOLERANCE 8
+
+/* A page without a compatible fixed neighbour occupies one virtual spread
+ * slot. Fit it as though an equal-sized partner occupied the other slot. */
 static double LogicalPDFPageScale(Green_RTD *rtd, SDL_Surface *display)
 {
     Green_Document *doc = rtd->doc;
     double page_w, page_h, fit_w, fit_h, base_scale;
+    int lp, rp, lw, lh, rw, rh, vertical;
 
-    if (rtd->side_by_side && doc->page_count > 1
-        && doc->page_cur == doc->page_count - 1 && (doc->page_cur % 2) == 0) {
+    if (rtd->side_by_side && doc->page_count > 1) {
+        if (GetLogicalSpreadMetrics(rtd, display, &base_scale, &lp, &rp,
+            &lw, &lh, &rw, &rh, &vertical))
+            return base_scale;
         Green_PageSize(doc, doc->page_cur, &page_w, &page_h);
         if (!isfinite(page_w) || !isfinite(page_h) || page_w <= 0 || page_h <= 0)
             return Green_FitLogical(doc, display->w, display->h) * doc->finescale;
@@ -997,13 +1006,13 @@ static int ScrollLogicalPDFPage(Green_RTD *rtd, SDL_Surface *display, Uint8 butt
 	 * viewport on that axis, there is no panning to do and D-pad input
 	 * changes page immediately. If it overflows, pan until the corresponding
 	 * edge is reached; only a further press changes page. */
-	if ((logical_dx < 0 && ((max_x > 0 && old_x == 0)
+	if ((logical_dx < 0 && ((max_x > 0 && old_x <= LOGICAL_PAGE_EDGE_TOLERANCE)
 			|| page_w <= display->w))
-		|| (logical_dx > 0 && ((max_x > 0 && old_x == max_x)
+		|| (logical_dx > 0 && ((max_x > 0 && max_x - old_x <= LOGICAL_PAGE_EDGE_TOLERANCE)
 			|| page_w <= display->w))
-		|| (logical_dy < 0 && ((max_y > 0 && old_y == 0)
+		|| (logical_dy < 0 && ((max_y > 0 && old_y <= LOGICAL_PAGE_EDGE_TOLERANCE)
 			|| page_h <= display->h))
-		|| (logical_dy > 0 && ((max_y > 0 && old_y == max_y)
+		|| (logical_dy > 0 && ((max_y > 0 && max_y - old_y <= LOGICAL_PAGE_EDGE_TOLERANCE)
 			|| page_h <= display->h))) {
 		if (!allow_page_turn) return 0;
 		int page_delta = LogicalPDFPageDelta(rtd, button);
@@ -1106,6 +1115,7 @@ static int GetLogicalSpreadMetrics(Green_RTD *rtd, SDL_Surface *display,
     Green_Document *doc = rtd->doc;
     double lpage_w, lpage_h, rpage_w, rpage_h, fit_w, fit_h;
     double base_scale;
+    int check_lw, check_lh, check_rw, check_rh;
     if (!rtd->side_by_side || doc->page_count < 2) return 0;
     if (doc->page_cur % 2 == 0) {
         *lp = doc->page_cur;
@@ -1146,9 +1156,19 @@ static int GetLogicalSpreadMetrics(Green_RTD *rtd, SDL_Surface *display,
             if (display->h / fit_h < base_scale) base_scale = display->h / fit_h;
             break;
     }
+    /* Pairing is based on the unzoomed fit geometry, so zooming cannot make
+     * pages unexpectedly join or split. Compare the stacked-axis dimensions
+     * in rendered pixels, allowing small PDF-box rounding differences. */
+    if (pb_device_size(doc->doc, *lp, (float)base_scale, &check_lw, &check_lh)
+        || pb_device_size(doc->doc, *rp, (float)base_scale, &check_rw, &check_rh))
+        return 0;
+    if ((!*vertical && abs(check_lh - check_rh) > LOGICAL_SPREAD_DIMENSION_TOLERANCE)
+        || (*vertical && abs(check_lw - check_rw) > LOGICAL_SPREAD_DIMENSION_TOLERANCE))
+        return 0;
+
     *scale = base_scale * doc->finescale;
-    if (pb_device_size(doc->doc, *lp, (float)*scale,  lw, lh)
-        || pb_device_size(doc->doc, *rp, (float)*scale,  rw, rh))
+    if (pb_device_size(doc->doc, *lp, (float)*scale, lw, lh)
+        || pb_device_size(doc->doc, *rp, (float)*scale, rw, rh))
         return 0;
     return 1;
 }
@@ -1160,15 +1180,30 @@ static int LogicalSpreadPageTurn(Green_RTD *rtd, SDL_Surface *display,
     int lp, rp, lw, lh, rw, rh, vertical, spread_w, spread_h;
     int lx, ly, rx, ry, target_x, target_y, target_w;
     int max_x, max_y, choose_left;
+    int current_start, current_end, target_page;
     double left_center_x, left_center_y, right_center_x, right_center_y;
     double scale;
-    int pair = (doc->page_cur / 2) * 2;
-    int step = page_delta * 2;
 
-    if (!page_delta || !Green_GotoPage(doc, pair + step, true)) return 0;
+    if (!page_delta) return 0;
+    current_start = current_end = doc->page_cur;
+    if (GetLogicalSpreadMetrics(rtd, display, &scale, &lp, &rp,
+        &lw, &lh, &rw, &rh, &vertical)) {
+        current_start = (doc->page_cur / 2) * 2;
+        current_end = current_start + 1;
+    }
+    target_page = page_delta > 0 ? current_end + 1 : current_start - 1;
+    if (target_page < 0 || target_page >= doc->page_count
+        || !Green_GotoPage(doc, target_page, true)) return 0;
     if (!GetLogicalSpreadMetrics(rtd, display, &scale, &lp, &rp,
-        &lw, &lh, &rw, &rh, &vertical)) return 1;
-
+        &lw, &lh, &rw, &rh, &vertical)) {
+        int page_w, page_h;
+        scale = LogicalPDFPageScale(rtd, display);
+        doc->xoffset = doc->yoffset = 0;
+        if (!pb_device_size(doc->doc, doc->page_cur, (float)scale, &page_w, &page_h)
+            && !rtd->right_to_left && page_w > display->w)
+            doc->xoffset = page_w - display->w;
+        return 1;
+    }
     spread_w = vertical ? (lw > rw ? lw : rw) : lw + rw;
     spread_h = vertical ? lh + rh : (lh > rh ? lh : rh);
 
@@ -1248,8 +1283,10 @@ static int ScrollLogicalPDFSpread(Green_RTD *rtd, SDL_Surface *display, Uint8 bu
     old_x = doc->xoffset < 0 ? 0 : (doc->xoffset > max_x ? max_x : doc->xoffset);
     old_y = doc->yoffset < 0 ? 0 : (doc->yoffset > max_y ? max_y : doc->yoffset);
     doc->xoffset = old_x; doc->yoffset = old_y;
-    if ((logical_dx < 0 && old_x == 0) || (logical_dx > 0 && old_x == max_x)
-        || (logical_dy < 0 && old_y == 0) || (logical_dy > 0 && old_y == max_y)) {
+    if ((logical_dx < 0 && old_x <= LOGICAL_PAGE_EDGE_TOLERANCE)
+        || (logical_dx > 0 && max_x - old_x <= LOGICAL_PAGE_EDGE_TOLERANCE)
+        || (logical_dy < 0 && old_y <= LOGICAL_PAGE_EDGE_TOLERANCE)
+        || (logical_dy > 0 && max_y - old_y <= LOGICAL_PAGE_EDGE_TOLERANCE)) {
         if (!allow_page_turn) return 0;
         return LogicalSpreadPageTurn(rtd, display, LogicalPDFPageDelta(rtd, button));
     }
@@ -1269,7 +1306,8 @@ static int ZoomLogicalPDFSpread(Green_RTD *rtd, SDL_Surface *display, double fac
     double scale, old_scale, old_fs = doc->finescale, anchor_x, anchor_y;
     int old_x = doc->xoffset, old_y = doc->yoffset;
     if (!GetLogicalSpreadMetrics(rtd, display, &old_scale, &lp, &rp,
-        &lw, &lh, &rw, &rh, &vertical)) return 0;
+        &lw, &lh, &rw, &rh, &vertical))
+        return ZoomLogicalPDFPage(rtd, display, factor);
     old_w = vertical ? (lw > rw ? lw : rw) : lw + rw;
     old_h = vertical ? lh + rh : (lh > rh ? lh : rh);
     anchor_x = old_x + display->w / 2.0
@@ -1477,8 +1515,13 @@ static void RenderLogicalPageIndicator(SDL_Surface *display, Green_RTD *rtd,
 	Uint32 bg = SDL_MapRGB(display->format, 0x18, 0x18, 0x20);
 	Uint32 fg = SDL_MapRGB(display->format, 0xF0, 0xF0, 0xF0);
 	if (rtd->side_by_side && doc->page_count > 1) {
-		first = (doc->page_cur / 2) * 2;
-		last = first + 1;
+		int lp, rp, lw, lh, rw, rh, vertical;
+		double scale;
+		if (GetLogicalSpreadMetrics(rtd, DrawSurface(), &scale,
+			&lp, &rp, &lw, &lh, &rw, &rh, &vertical)) {
+			first = (doc->page_cur / 2) * 2;
+			last = first + 1;
+		}
 	}
 	if (last < doc->page_count && last != first)
 		snprintf(label, sizeof(label), "%d-%d / %d", first + 1, last + 1, doc->page_count);

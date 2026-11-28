@@ -52,6 +52,18 @@ This file is the practical verification queue for MuGreen2. Keep it in sync with
 - [ ] Verify vertical/horizontal spread-layout toggling and persistence. (The former Select+D-pad Down manual slot-swap test is obsolete: manual spread swapping was removed.)
 - [ ] Recheck LTR/RTL ordering, mixed page sizes, first/last-page cases, and dual-page toggling.
 
+
+### Adaptive dual-page grouping and edge-aware navigation
+
+- [ ] Build the adaptive spread-grouping and D-pad edge-tolerance changes.
+- [ ] In horizontal layout, verify pages pair only when their rendered heights differ by no more than 2 logical pixels at the unzoomed fit scale; in vertical layout, apply the equivalent check to rendered widths.
+- [ ] Verify pages 1–2, 3–4, etc. remain fixed pairing slots: an incompatible pair becomes two separate stops, and page 2 must never pair with page 3.
+- [ ] Verify a later compatible fixed pair still displays together after an earlier pair is split.
+- [ ] Verify unpaired pages retain the normal dual-page slot scale, including fit modes, zoom anchoring, pan bounds, page indicator, and page-turn entry.
+- [ ] Test navigation across paired-to-unpaired, unpaired-to-paired, and consecutive-unpaired groups using both D-pad and shoulder controls in LTR and RTL.
+- [ ] Verify a D-pad page turn is accepted within 8 logical pixels of the relevant edge, but scrolling still occurs when farther away; test all four directions and both single-page and spread stops.
+- [ ] Recheck mixed page sizes, first/last pages, horizontal/vertical layout changes, and zooming; pairing must not change merely because of zoom.
+
 ## Phase 3 — Reading and navigation
 
 ### Batch A and TOC

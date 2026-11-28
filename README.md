@@ -153,8 +153,6 @@ Exactly one PDF path is required. Options may be placed before or after the path
 | `-no-control-rotation` | Keep controller directions and face-button actions fixed when the reader rotates |
 | `-fullscreen` | Start fullscreen |
 | `-no-fullscreen` | Start windowed |
-| `-width=<pixels>` | Initial window width (`0`–`65535`); `0` uses the display width |
-| `-height=<pixels>` | Initial window height (`0`–`65535`); `0` uses the display height |
 | `-cache=<MB>` | MuPDF store size in MiB (1–1024; default: `32`) |
 | `-help` / `-h` | Show command-line help |
 | `-version` / `-v` | Show version, license and project URL |

@@ -28,13 +28,10 @@ This file is the practical verification queue for MuGreen2. Keep it in sync with
 - [ ] If a suitable sample is available, exercise the render-failing PDF/page path and verify its stable exit/recovery behaviour.
 - [ ] Recheck invalid-path diagnostics in `<datadir>/mugreen2.log` separately from invalid CLI-option diagnostics.
 
-### Batch C — dimensions and SDL controller mappings
+### Batch C — SDL controller mappings
 
+- Window-dimension CLI options were removed: they only controlled SDL window size, not PDF/page dimensions, and are not useful for the headless-style handheld target. SDL now starts using the desktop display dimensions (with a 640×480 fallback if SDL cannot query them).
 - [ ] Build with the target toolchain after the Batch C changes.
-- [ ] Verify `-width` and `-height` each accept `0`, `1`, and `65535`.
-- [x] Verify both options reject negative values, out-of-range values, empty values, alphabetic input, and trailing characters with usage exit code `1` (user-tested).
-- [ ] Verify valid `-width` and `-height` values actually size the SDL window in windowed mode; the user reports the values are accepted but have no visible effect. Confirm separately that fullscreen mode intentionally ignores the requested window size.
-- [ ] Verify width and height can independently use automatic sizing when set to `0` (for example, fixed width with automatic height).
 - [ ] Verify a known unmapped controller is recognised when a valid mapping is supplied through `SDL_GAMECONTROLLERCONFIG`.
 - [ ] Repeat the mapping test using `SDL_GAMECONTROLLERCONFIG_FILE`.
 
@@ -63,6 +60,7 @@ This file is the practical verification queue for MuGreen2. Keep it in sync with
 - [ ] Verify unpaired pages retain the normal dual-page slot scale, including fit modes, zoom anchoring, pan bounds, page indicator, and page-turn entry.
 - [ ] Verify a one-page PDF in dual-page mode is treated as one unpaired virtual spread slot and uses the same dual-page scale.
 - [ ] Test navigation across paired-to-unpaired, unpaired-to-paired, and consecutive-unpaired groups using both D-pad and shoulder controls in LTR and RTL.
+- [ ] Recheck RTL Up/Down page progression at reader rotation 0° and at rotated orientations; the previous note that this behaviour was confirmed correct was mistaken.
 - [ ] Verify a D-pad page turn is accepted within 8 logical pixels of the relevant edge, but scrolling still occurs when farther away; test all four directions and both single-page and spread stops.
 - [ ] Recheck compatible pairs with different dimensions on the non-stacking axis, first/last pages, horizontal/vertical layout changes, and zooming; incompatible pairs must remain separate, and pairing must not change merely because of zoom.
 

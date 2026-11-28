@@ -898,24 +898,19 @@ static int LogicalPDFPageDelta(Green_RTD *rtd, Uint8 button)
 			return 0;
 	}
 
-	/* D-pad directions are already logical after rotation mapping. In a
-	 * spread, page progression follows its effective visual order. In
-	 * single-page mode, preserve the established RTL horizontal behaviour.
-	 * Vertical RTL progression remains document order. */
+	/* D-pad directions are already logical after rotation mapping. In RTL
+	 * mode, reverse page progression for every D-pad axis: Down/Right moves
+	 * forward through the document and Up/Left moves backward in LTR, with
+	 * the opposite progression in RTL. This affects page turns at an edge,
+	 * not the direction used for ordinary panning. */
 	if (button == SDL_CONTROLLER_BUTTON_LEFTSHOULDER
 		|| button == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER) {
 		if ((doc->rotation & 3) == 1 || (doc->rotation & 3) == 2)
 			page_delta = -page_delta;
 		if (rtd->right_to_left)
 			page_delta = -page_delta;
-	} else if (IsDpadButton(button)) {
-		int reverse = rtd->side_by_side && doc->page_count > 1
-			? LogicalSpreadOrderReversed(rtd)
-			: (rtd->right_to_left
-				&& (button == SDL_CONTROLLER_BUTTON_DPAD_LEFT
-					|| button == SDL_CONTROLLER_BUTTON_DPAD_RIGHT));
-		if (reverse)
-			page_delta = -page_delta;
+	} else if (IsDpadButton(button) && rtd->right_to_left) {
+		page_delta = -page_delta;
 	}
 	return page_delta;
 }

@@ -50,7 +50,7 @@ typedef struct {
 	double finescale;
 } Green_Document;
 typedef struct {
-	unsigned short flags, width, height;
+	unsigned short flags;
 	Green_Document *doc;
 	Green_RGBA c_background;
 	Green_FitMethod fit_method;

@@ -965,10 +965,9 @@ static double LogicalPDFPageScale(Green_RTD *rtd, SDL_Surface *display)
 
 static int LogicalSpreadPageTurn(Green_RTD *rtd, SDL_Surface *display, int page_delta);
 
-/* Pan in logical page coordinates. Only an additional press beyond an edge
- * changes page: first reach the edge, then cross it on the next D-pad repeat
- * or press. Page dimensions and viewport dimensions are both logical, so
- * their bounds remain correct when the physical display axes are swapped. */
+/* Pan in logical page coordinates. A D-pad page turn is allowed once the
+ * viewport is within a small tolerance of the corresponding edge. Page and
+ * viewport dimensions are logical, including after display-axis rotation. */
 static int ScrollLogicalPDFPage(Green_RTD *rtd, SDL_Surface *display, Uint8 button, int allow_page_turn)
 {
 	Green_Document *doc = rtd->doc;
@@ -1131,9 +1130,8 @@ static int GetLogicalSpreadMetrics(Green_RTD *rtd, SDL_Surface *display,
     if (*lp < 0 || *rp < 0 || *lp >= doc->page_count || *rp >= doc->page_count)
         return 0;
     *vertical = rtd->spread_vertical;
-    /* Apply the same effective-order predicate used by D-pad page turns.
-     * Start with document order, then reverse for horizontal RTL or the
-     * explicit manual override (which also works in vertical layout). */
+    /* Horizontal RTL reverses the visual left/right order; vertical spreads
+     * always retain document order. */
     if (*vertical && *lp > *rp) {
         int page = *lp; *lp = *rp; *rp = page;
     }
@@ -1521,7 +1519,7 @@ static void RenderLogicalPageIndicator(SDL_Surface *display, Green_RTD *rtd,
 	if (rtd->side_by_side && doc->page_count > 1) {
 		int lp, rp, lw, lh, rw, rh, vertical;
 		double scale;
-		if (GetLogicalSpreadMetrics(rtd, DrawSurface(), &scale,
+		if (GetLogicalSpreadMetrics(rtd, display, &scale,
 			&lp, &rp, &lw, &lh, &rw, &rh, &vertical)) {
 			first = (doc->page_cur / 2) * 2;
 			last = first + 1;
@@ -2165,9 +2163,17 @@ int	Green_SDL_Main( Green_RTD *rtd )
 				{
 					if (rtd->side_by_side && rtd->doc->page_count > 1)
 					{
-						int pair_next = ((failed_page > rtd->doc->page_cur ? failed_page : rtd->doc->page_cur) / 2 + 1) * 2;
-						if (pair_next < rtd->doc->page_count) rtd->doc->page_cur = pair_next;
-						else rtd->doc->page_cur = rtd->doc->page_count > 1 ? rtd->doc->page_count - 2 : 0;
+						int lp, rp, lw, lh, rw, rh, vertical, group_end;
+						double scale;
+						group_end = rtd->doc->page_cur;
+						if (GetLogicalSpreadMetrics(rtd, DrawSurface(), &scale,
+							&lp, &rp, &lw, &lh, &rw, &rh, &vertical))
+							group_end = (rtd->doc->page_cur / 2) * 2 + 1;
+						if (failed_page > group_end) group_end = failed_page;
+						if (group_end + 1 < rtd->doc->page_count)
+							rtd->doc->page_cur = group_end + 1;
+						else if (group_end > 0)
+							rtd->doc->page_cur = group_end - 1;
 					}
 					else if (failed_page + 1 < rtd->doc->page_count) rtd->doc->page_cur = failed_page + 1;
 					else if (failed_page > 0) rtd->doc->page_cur = failed_page - 1;
@@ -2305,7 +2311,7 @@ int	Green_SDL_Main( Green_RTD *rtd )
 							Green_Document *doc = rtd->doc;
 							if (rtd->side_by_side && doc->page_count > 1) {
 								if (ZoomLogicalPDFSpread(rtd, display, 1.0 / rtd->zoomstep)
-									|| ZoomLogicalPDFPage(rtd, display, 1.0 / rtd->zoomstep)) flags |= FLAG_RENDER;
+									) flags |= FLAG_RENDER;
 							} else if (ZoomLogicalPDFPage(rtd, display, 1.0 / rtd->zoomstep)) flags |= FLAG_RENDER;
 						}
 						g_y_held = false;
@@ -2317,7 +2323,7 @@ int	Green_SDL_Main( Green_RTD *rtd )
 							Green_Document *doc = rtd->doc;
 							if (rtd->side_by_side && doc->page_count > 1) {
 								if (ZoomLogicalPDFSpread(rtd, display, rtd->zoomstep)
-									|| ZoomLogicalPDFPage(rtd, display, rtd->zoomstep)) flags |= FLAG_RENDER;
+									) flags |= FLAG_RENDER;
 							} else if (ZoomLogicalPDFPage(rtd, display, rtd->zoomstep)) flags |= FLAG_RENDER;
 						}
 						g_x_held = false;

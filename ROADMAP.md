@@ -36,8 +36,7 @@ Already implemented:
 
 User verification:
 - **Batch A:** unified data directory, new settings path without legacy migration, canonical document identity, writable-directory validation/fallback reporting, path-only input normalization, and cached document-state directory — verified by the user.
-- Document state survives forced termination after the debounce fix.
-- Dual-page preference persistence still needs local rebuild/runtime confirmation.
+- Per-document state restoration has been confirmed for all saved fields. Durability when the process is forcibly terminated during the debounce/atomic-write window remains to be tested.
 - **Batch B — verified so far:** a normal PDF opens and exits normally; a nonexistent path returns exit code `2`; a text file renamed to `.pdf` returns `4`; normal single-page/dual-page rendering and rotation work; invalid CLI options are recognised; `<datadir>/mugreen2.log` is created and populated.
 - Invalid CLI option diagnostics are reported to stderr and are not currently expected in the application log.
 
@@ -190,3 +189,15 @@ Optional follow-ups (not blocking):
 - Fix the stray `-controller-layout` row above the Input table in the README, which renders as a broken table.
 - Add screenshots to the README.
 - Add a CI cross-build that publishes binaries.
+
+## Adaptive dual-page grouping and edge-aware navigation
+
+**Status: Implemented on `main`; local build and device verification pending.**
+
+- Pair only the original consecutive slots (pages 1–2, 3–4, etc.); never shift a page to pair with a neighbour from another slot.
+- Horizontal spreads compare rendered page heights; vertical spreads compare rendered page widths. A difference of at most 2 logical pixels at the unzoomed fit scale is tolerated, so tiny PDF-box rounding differences do not split a pair and zooming cannot change grouping.
+- If a fixed pair is incompatible, both pages become independent stops. Each is fitted as one slot of a virtual spread, preserving the apparent page scale used by dual-page mode.
+- Spread navigation, page indicators, zoom, rendering, error recovery, and page-turn positioning use the same pairing decision. D-pad turns are permitted within 8 logical pixels of the relevant page/spread edge.
+- D-pad edge tolerance and adaptive grouping are deliberately separate: the tolerance changes when a turn is accepted, not which pages are paired.
+
+**Device verification pending:** compare equal-size and slightly different-size pairs in horizontal and vertical layouts; verify a mismatch splits both pages without re-pairing across fixed slot boundaries; verify a later compatible pair still displays together; test fit scale, zoom, pan, page indicators, shoulder/D-pad navigation, mixed paired/unpaired transitions, RTL/LTR, and the 8-pixel edge tolerance.

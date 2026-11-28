@@ -16,7 +16,6 @@ This is a single-document reader for Linux devices. The build supports AArch64, 
 
 ### Controller layout
 
-| `-controller-layout=nintendo\|xbox` | Select Nintendo-labelled or Xbox (default) face-button layout; Nintendo swaps A/B and X/Y |
 
 | Input | Action |
 | --- | --- |
@@ -149,7 +148,6 @@ Exactly one PDF path is required. Options may be placed before or after the path
 | `-fit=none\|width\|height\|page` | Initial fit mode (default: `width`) |
 | `-step=<fraction>` | Scroll step as a fraction of the viewport (default: `0.9`, leaving 10% overlap) |
 | `-zoomstep=<fraction>` | Zoom increment above 1 (default: `1/5`, i.e. 20%) |
-| `-controller-layout=nintendo\|xbox` | Select Nintendo-labelled or Xbox (default) face-button layout; Nintendo swaps A/B and X/Y |
 | `-no-control-rotation` | Keep controller directions and face-button actions fixed when the reader rotates |
 | `-fullscreen` | Start fullscreen |
 | `-no-fullscreen` | Start windowed |

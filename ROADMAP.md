@@ -58,11 +58,6 @@ This file describes work that is still ahead. Completed features and implementat
 - Resolve TOC page destinations lazily to reduce the cost of opening large outlines. `pb_outline_load` currently resolves every item's page destination up front; retain the destination URI and resolve it when the user selects the entry.
 - Consider a pre-rendered bitmap-font glyph atlas if overlay redraw profiling justifies it. This is lower priority while overlays are only redrawn on change, but a full TOC redraw can still issue many individual `SDL_FillRect` operations.
 
-### Profiling and regression workflow
-
-- Add environment-gated profiling hooks enabled by `MUGREEN2_PROFILE`. Measure content rendering, overlay work, and `Present()` separately; break presentation timing down into texture upload, render copy/composition, and final present/swap so CPU-side rendering is distinguishable from SDL/GPU presentation cost. Profiling must be silent and have negligible overhead when the variable is unset.
-- Establish a repeatable performance-regression workflow: compare the merge-base/merge commit with HEAD using the same PDF, device/build configuration, spread/zoom settings, and recorded button sequence. Compare per-stage timings rather than relying only on subjective page-turn feel.
-- When a regression is identified, use targeted history searches such as `git log -S'<symbol-or-code-fragment>'` and `git bisect` with the repeatable workload to isolate the introducing commit. Record the workload and relevant measurements so later comparisons remain meaningful.
 - Profile page-turn latency with different MuPDF store sizes; evaluate a larger default for dual-page reading.
 
 ### Geometry and cache strategy

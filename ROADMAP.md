@@ -139,8 +139,9 @@ The following items were identified during review of the merged renderer. They a
 
 #### PDF geometry, caching and diagnostics
 
-- **Cache page bounds independently of display lists.** `GetLogicalSpreadMetrics` can call `pb_device_size` for both pages several times per event. Each call reaches `ensure_page` with a one-entry cache, so alternating pages evict one another. First cache page bounds without retaining display lists; then consider a small 2–3 entry display-list cache.
+- **Page-bounds cache — implemented on main; device verification pending.** `pb_page_size()` and `pb_device_size()` now use a per-page bounds cache and no longer build/evict the one-entry display-list cache merely to calculate geometry. This specifically removes repeated display-list construction from adaptive spread compatibility checks. The renderer still retains a one-page display-list cache, so assess a small multi-page cache only if device profiling shows that alternating page rasterisation remains a bottleneck.
 - **Profile page-turn latency** with different MuPDF store sizes and consider a larger default for dual-page manga reading; expose anti-aliasing as an `-aa=` option.
+- **Page-change indicator timing — implemented on main; device verification pending.** Page changes now independently request a render, and the 1.2-second indicator timer starts after the content frame has finished rendering, rather than before a potentially slow PDF render. This covers navigation paths even if an individual handler forgets to set the render flag.
 - **Make render-failure diagnostics actionable and bounded.** The placeholder exists, but failure text currently goes only to stderr, can repeat on every redraw, and the README claims the message is also logged. Log once per page; add timestamps and a size cap/rotation policy to the application log, and align the README with actual behaviour.
 - **Accept documented decimal scroll steps.** `-step=0.9` is documented as the default, but `ReadFraction` currently rejects decimal notation, so users can only enter an equivalent fraction such as `9/10`. Either accept decimals or change the documented syntax/default representation.
 

@@ -63,7 +63,7 @@ This file is the practical verification queue for MuGreen2. Keep it in sync with
 - [ ] Verify a one-page PDF in dual-page mode is treated as one unpaired virtual spread slot and uses the same dual-page scale.
 - [ ] Test navigation across paired-to-unpaired, unpaired-to-paired, and consecutive-unpaired groups using both D-pad and shoulder controls in LTR and RTL.
 - [ ] Verify a D-pad page turn is accepted within 8 logical pixels of the relevant edge, but scrolling still occurs when farther away; test all four directions and both single-page and spread stops.
-- [ ] Recheck mixed page sizes, first/last pages, horizontal/vertical layout changes, and zooming; pairing must not change merely because of zoom.
+- [ ] Recheck compatible pairs with different dimensions on the non-stacking axis, first/last pages, horizontal/vertical layout changes, and zooming; incompatible pairs must remain separate, and pairing must not change merely because of zoom.
 
 ## Phase 3 — Reading and navigation
 
@@ -88,11 +88,10 @@ This file is the practical verification queue for MuGreen2. Keep it in sync with
 
 ### Current correctness/interaction backlog
 
-- [ ] **Page-turn entry rule (latest implementation):** test the destination spread's rendered page centres. Select the page furthest toward the top; when vertical centres tie, choose the page furthest toward the reading side (right in LTR, left in RTL). Enter at that page's top reading-side corner (top-right in LTR, top-left in RTL). Test vertical and horizontal spreads, mixed page dimensions, forward/backward turns, LTR/RTL, and all viewport edges.
-- [ ] Specifically retest `ps2_recommended.pdf`: backward from page 3 to the 1–2 spread in horizontal layout, and the equivalent vertical layout. Earlier reports described landing at the top edge of page 2 in the horizontal case and an out-of-page horizontal offset in the vertical case; the latest geometry/RTL-aware changes have not yet been device-verified.
-- [ ] Confirm the partner page remains reachable by panning when it initially extends outside the viewport.
+- [ ] **Page-turn entry rule (latest implementation):** for a compatible paired spread, compare the rendered page centres and select the page furthest toward the top; when vertical centres tie, choose the page furthest toward the reading side (right in LTR, left in RTL). Enter at that page's top reading-side corner (top-right in LTR, top-left in RTL). Test horizontal and vertical layouts, forward/backward turns, LTR/RTL, and viewport edges. For an incompatible fixed pair, verify each page is a separate stop and uses the single-page entry path; do not expect the old mixed-size paired-spread corner behaviour.
+- [ ] Confirm the partner page remains reachable by panning for compatible spreads when it initially extends outside the viewport.
 - [ ] In single-page RTL, verify horizontal arrival side follows the direction of the key pressed.
-- [ ] Exhaustively retest dual-page zoom anchoring across horizontal/vertical spreads, different pan positions, all edges, and mixed page sizes. Quick verification passed earlier, but the full matrix was not completed.
+- [ ] Exhaustively retest dual-page zoom anchoring across compatible horizontal/vertical spreads, different pan positions, and all edges. Include differing non-stacking dimensions where applicable; incompatible fixed pairs are now separate single-page stops. Quick verification passed earlier, but the full matrix was not completed.
 - [ ] Test an odd-page document's unpaired final page in horizontal and vertical layouts, all fit modes, zoom/pan, LTR/RTL, and after page skipping.
 - [ ] Verify simplified spread ordering: horizontal LTR and RTL, vertical document order in both directions, D-pad progression, shoulder navigation, page-turn entry, and reader rotations. Manual page-order override and mirroring controls were removed; do not test the removed shortcuts as features.
 

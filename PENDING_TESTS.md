@@ -50,7 +50,7 @@ This file is the practical verification queue for MuGreen2. Keep it in sync with
 - [ ] Rotate the handheld to match each reader rotation and confirm the first page appears on the reading side at every angle.
 - [ ] Confirm Select+B still toggles night mode.
 - [ ] Verify vertical/horizontal spread-layout toggling and persistence. (The former Select+D-pad Down manual slot-swap test is obsolete: manual spread swapping was removed.)
-- [ ] Recheck LTR/RTL ordering, mixed page sizes, first/last-page cases, and dual-page toggling.
+- [ ] Recheck LTR/RTL ordering, compatible spreads with differing non-stacking dimensions, adaptive unpaired stops, first/last-page cases, and dual-page toggling.
 
 
 ### Adaptive dual-page grouping and edge-aware navigation

@@ -963,6 +963,8 @@ static double LogicalPDFPageScale(Green_RTD *rtd, SDL_Surface *display)
     return Green_FitLogical(doc, display->w, display->h) * doc->finescale;
 }
 
+static int LogicalSpreadPageTurn(Green_RTD *rtd, SDL_Surface *display, int page_delta);
+
 /* Pan in logical page coordinates. Only an additional press beyond an edge
  * changes page: first reach the edge, then cross it on the next D-pad repeat
  * or press. Page dimensions and viewport dimensions are both logical, so
@@ -1016,6 +1018,8 @@ static int ScrollLogicalPDFPage(Green_RTD *rtd, SDL_Surface *display, Uint8 butt
 			|| page_h <= display->h))) {
 		if (!allow_page_turn) return 0;
 		int page_delta = LogicalPDFPageDelta(rtd, button);
+		if (page_delta && rtd->side_by_side && doc->page_count > 1)
+			return LogicalSpreadPageTurn(rtd, display, page_delta);
 		if (page_delta && Green_GotoPage(doc, doc->page_cur + page_delta, true)) {
 			int next_page = rtd->right_to_left ? page_delta < 0 : page_delta > 0;
 			int enter_from_right = rtd->right_to_left ? next_page : !next_page;

@@ -32,7 +32,8 @@ This file is the practical verification queue for MuGreen2. Keep it in sync with
 
 - [ ] Build with the target toolchain after the Batch C changes.
 - [ ] Verify `-width` and `-height` each accept `0`, `1`, and `65535`.
-- [ ] Verify both options reject `65536`, negative values, empty values, alphabetic input, and trailing characters with usage exit code `1`.
+- [x] Verify both options reject negative values, out-of-range values, empty values, alphabetic input, and trailing characters with usage exit code `1` (user-tested).
+- [ ] Verify valid `-width` and `-height` values actually size the SDL window in windowed mode; the user reports the values are accepted but have no visible effect. Confirm separately that fullscreen mode intentionally ignores the requested window size.
 - [ ] Verify width and height can independently use automatic sizing when set to `0` (for example, fixed width with automatic height).
 - [ ] Verify a known unmapped controller is recognised when a valid mapping is supplied through `SDL_GAMECONTROLLERCONFIG`.
 - [ ] Repeat the mapping test using `SDL_GAMECONTROLLERCONFIG_FILE`.
@@ -97,13 +98,14 @@ This file is the practical verification queue for MuGreen2. Keep it in sync with
 
 ### UI feedback and rotation retests
 
+- [ ] Verify the page-change indicator appears after every navigation route: D-pad turns, L1/R1, L2/R2 skips, and TOC selection. Check that slow page rendering does not consume its visible duration before the frame is presented.
 - [ ] Verify action-feedback messages are replaced correctly by rapid successive actions.
 - [ ] Verify action-feedback messages expire while the reader is idle without leaving stale UI.
 - [ ] Recheck page indicator, TOC, and help overlay placement/readability at all reader rotations after the latest cleanup/build.
 
 ### Phase 4 cleanup/build
 
-- [ ] Build after the Phase 4 code/documentation cleanup pass (removal of legacy helpers, logical-fit helper, launcher display-rotation option, and related cleanup). The roadmap explicitly records this build as pending.
+- [ ] Build after the Phase 4 code/documentation cleanup and latest backend/overlay fixes (removal of legacy helpers, logical-fit helper, launcher display-rotation option, page-bounds cache, and page-indicator timing).
 
 ### Performance and resource-lifecycle backlog
 
@@ -116,11 +118,16 @@ These are still implementation/performance-review tasks, not tests of completed 
 - [ ] Avoid unnecessary framebuffer recreation and exercise allocation-failure handling.
 - [ ] Resolve TOC page destinations lazily and measure large-outline opening/selection.
 - [ ] Pre-render bitmap font glyphs into an atlas and measure overlay redraw cost.
-- [ ] Cache page bounds independently of display lists; then assess a small display-list cache.
+- [x] Cache page bounds independently of display lists (implemented on main; device performance verification pending).
+- [ ] Assess a small display-list cache only if the post-fix spread benchmark still shows avoidable page-list rebuild cost.
 - [ ] Profile page-turn latency with different MuPDF store sizes; evaluate a larger dual-page default.
 - [ ] Expose anti-aliasing as an `-aa=` option and verify its effect.
 - [ ] Make render-failure diagnostics actionable and bounded: log once per page, add timestamps and log size/rotation policy, and align README claims with actual behaviour.
 - [ ] Make `-step` accept documented decimal values (or correct the documented syntax/default); verify parsing matches documentation.
+
+### Performance regression retest
+
+- [ ] Compare the same PDF, spread layout, zoom level, and device settings against the user's last known-good build from after the logical-renderer experiment merge. The recent adaptive spread code called `pb_device_size()` repeatedly; because that previously shared the one-entry display-list cache, geometry checks could repeatedly rebuild page display lists. A separate per-page bounds cache is now implemented to remove that work. No benchmark or device confirmation has been run yet.
 
 ## Notes on superseded checks
 

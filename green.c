@@ -245,7 +245,8 @@ static bool ParseDocumentState(char *line, int *page, double *scale,
     if (end == p || errno == ERANGE || !isfinite(d))
         return false;
     p = end;
-    for (i = 0; i < 4; i++) {
+    /* values[0] already contains the page number; parse X, Y, rotation, and fit into 1..4. */
+    for (i = 1; i <= 4; i++) {
         p = SkipSpace(p);
         errno = 0;
         values[i] = strtol(p, &end, 10);

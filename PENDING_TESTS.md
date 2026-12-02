@@ -24,7 +24,7 @@ A code review or commit is not a build/device test. Record failures only while t
 ### Persistence
 
 - [ ] Verify state saving after normal exit and forced termination during/after the debounce and atomic-write window.
-- [ ] Verify `controls_rotate` defaults to `0`, is saved as `1` after a launch with `-control-rotation`, and is restored on the next launch; confirm older settings files without the key retain the default `0`.
+- [ ] Verify `controls_rotate` defaults to `0`, is saved as `1` after a launch with `-control-rotation`, and is restored on the next launch; verify `-no-control-rotation` overrides a saved `1`, then persists `0` on exit. Confirm older settings files without the key retain the default `0`.
 
 ### SDL controller mappings
 

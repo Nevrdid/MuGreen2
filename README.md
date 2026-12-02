@@ -148,7 +148,7 @@ Exactly one PDF path is required. Options may be placed before or after the path
 | `-fit=none\|width\|height\|page` | Initial fit mode (default: `width`) |
 | `-step=<fraction>` | Scroll step as a fraction of the viewport (default: `0.9`, leaving 10% overlap) |
 | `-zoomstep=<fraction>` | Zoom increment above 1 (default: `1/5`, i.e. 20%) |
-| `-control-rotation` | Rotate controller directions and face-button actions with the reader (default: off) |
+| `-control-rotation` | Rotate controller directions and face-button actions with the reader |\n| `-no-control-rotation` | Keep controller directions and face-button actions independent of reader rotation (default) |
 | `-fullscreen` | Start fullscreen |
 | `-no-fullscreen` | Start windowed |
 | `-cache=<MB>` | MuPDF store size in MiB (1–1024; default: `32`) |
@@ -199,7 +199,7 @@ Both dependency build scripts verify pinned SHA-256 checksums before extracting 
 
 ## Saved settings and document state
 
-Global preferences (night mode, right-to-left reading, dual-page mode, spread orientation, controller face-button layout, and controller rotation) are stored in `<datadir>/settings`. Controller rotation defaults to off; `-control-rotation` enables it and the effective value is saved on exit. Per-document reading state is stored in `<datadir>/documents/`.
+Global preferences (night mode, right-to-left reading, dual-page mode, spread orientation, controller face-button layout, and controller rotation) are stored in `<datadir>/settings`. Controller rotation defaults to off. `-control-rotation` enables it, while `-no-control-rotation` explicitly disables it; either command-line option overrides the saved preference for that launch, and the effective value is saved on exit. Per-document reading state is stored in `<datadir>/documents/`.
 
 The data directory is selected in this order:
 

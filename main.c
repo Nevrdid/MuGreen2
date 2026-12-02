@@ -45,8 +45,7 @@ const char	*help_text =
 "    -rtl                        start in right-to-left reading order\n"
 "    -ltr                        start in left-to-right reading order\n"
 "    -controller-layout=<mode>   face buttons: xbox (default) or nintendo\n"
-"    -control-rotation            rotate controller inputs with the reader\n"
-"    -no-control-rotation         keep controller inputs independent of reader rotation\n"
+"    -control-rotation[=bool]     rotate controller inputs with the reader (default: false; bare option means true)\n"
 "    -fullscreen                 to startup in fullscreen mode\n"
 "    -no-fullscreen              to startup in window mode\n"
 "    -cache=<MB>                 MuPDF store size in MiB (default: 32)\n"
@@ -258,10 +257,17 @@ int	main( int argc, char *argv[] )
 			rtd.right_to_left = true;
 		else if (!strcmp( opt, "ltr" ))
 			rtd.right_to_left = false;
-		else if (!strcmp( opt, "control-rotation" ))
-			rtd.controls_rotate = true;
-		else if (!strcmp( opt, "no-control-rotation" ))
-			rtd.controls_rotate = false;
+		else if (!strncmp( opt, "control-rotation", 16 )
+			&& (opt[16] == '\0' || opt[16] == '='))
+		{
+			const char *value = opt[16] == '=' ? opt + 17 : "true";
+			if (!strcmp( value, "true" ) || !strcmp( value, "1" ))
+				rtd.controls_rotate = true;
+			else if (!strcmp( value, "false" ) || !strcmp( value, "0" ))
+				rtd.controls_rotate = false;
+			else
+				err = -1;
+		}
 		else if (!strncmp( opt, "controller-layout=", 18 ))
 		{
 			opt += 18;

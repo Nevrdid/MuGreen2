@@ -620,6 +620,7 @@ void	Green_LoadSettings( Green_RTD *rtd )
 		(void)ParseBooleanSetting( line, "side_by_side=", &side_by_side );
 		(void)ParseBooleanSetting( line, "spread_vertical=", &spread_vertical );
 		(void)ParseBooleanSetting( line, "xbox_layout=", &rtd->xbox_layout );
+		(void)ParseBooleanSetting( line, "controls_rotate=", &rtd->controls_rotate );
 	}
 	
 	fclose( file );
@@ -636,10 +637,10 @@ void	Green_SaveSettings( Green_RTD *rtd )
 	if (!rtd || !path)
 		return;
 	
-	snprintf( content, sizeof( content ), "night=%d\nright_to_left=%d\nside_by_side=%d\nspread_vertical=%d\nxbox_layout=%d\n",
+	snprintf( content, sizeof( content ), "night=%d\nright_to_left=%d\nside_by_side=%d\nspread_vertical=%d\nxbox_layout=%d\ncontrols_rotate=%d\n",
 		rtd->night ? 1 : 0, rtd->right_to_left ? 1 : 0,
 		rtd->side_by_side ? 1 : 0, rtd->spread_vertical ? 1 : 0,
-		rtd->xbox_layout ? 1 : 0 );
+		rtd->xbox_layout ? 1 : 0, rtd->controls_rotate ? 1 : 0 );
 	AtomicWriteText( path, content );
 	return;
 }

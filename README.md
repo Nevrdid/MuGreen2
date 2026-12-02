@@ -148,7 +148,7 @@ Exactly one PDF path is required. Options may be placed before or after the path
 | `-fit=none\|width\|height\|page` | Initial fit mode (default: `width`) |
 | `-step=<fraction>` | Scroll step as a fraction of the viewport (default: `0.9`, leaving 10% overlap) |
 | `-zoomstep=<fraction>` | Zoom increment above 1 (default: `1/5`, i.e. 20%) |
-| `-no-control-rotation` | Keep controller directions and face-button actions fixed when the reader rotates |
+| `-control-rotation` | Rotate controller directions and face-button actions with the reader (default: off) |
 | `-fullscreen` | Start fullscreen |
 | `-no-fullscreen` | Start windowed |
 | `-cache=<MB>` | MuPDF store size in MiB (1–1024; default: `32`) |

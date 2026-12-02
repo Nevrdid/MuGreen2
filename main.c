@@ -45,7 +45,7 @@ const char	*help_text =
 "    -rtl                        start in right-to-left reading order\n"
 "    -ltr                        start in left-to-right reading order\n"
 "    -controller-layout=<mode>   face buttons: xbox (default) or nintendo\n"
-"    -no-control-rotation        keep controls fixed when rotating the reader\n"
+"    -control-rotation            rotate controller inputs with the reader\n"
 "    -fullscreen                 to startup in fullscreen mode\n"
 "    -no-fullscreen              to startup in window mode\n"
 "    -cache=<MB>                 MuPDF store size in MiB (default: 32)\n"
@@ -173,7 +173,7 @@ int	main( int argc, char *argv[] )
 	rtd.side_by_side = 0;
 	rtd.spread_vertical = false;
 	rtd.xbox_layout = true;
-	rtd.controls_rotate = true;
+	rtd.controls_rotate = false;
 	rtd.night = false;
 	rtd.right_to_left = false;
 	rtd.startup_rotation = 0;
@@ -257,8 +257,8 @@ int	main( int argc, char *argv[] )
 			rtd.right_to_left = true;
 		else if (!strcmp( opt, "ltr" ))
 			rtd.right_to_left = false;
-		else if (!strcmp( opt, "no-control-rotation" ))
-			rtd.controls_rotate = false;
+		else if (!strcmp( opt, "control-rotation" ))
+			rtd.controls_rotate = true;
 		else if (!strncmp( opt, "controller-layout=", 18 ))
 		{
 			opt += 18;

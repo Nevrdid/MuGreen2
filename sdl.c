@@ -145,7 +145,7 @@ static const char	*g_help_lines[] = {
 	"Optional controls",
 	"",
 	"Layout: -controller-layout=nintendo|xbox",
-	"Fixed controls: -no-control-rotation",
+	"Rotate controls: -control-rotation (default: off)",
 	"L2 / R2        Page jumps (if supported)",
 	"",
 	"About MuGreen2",

@@ -36,8 +36,8 @@ A code review or commit is not a build/device test. Record failures only while t
 ### Table of contents
 
 - [ ] Build the current TOC changes.
-- [ ] With a PDF containing an outline, test D-pad selection, expand/collapse, and hold-repeat at 0°, 90°, 180°, and 270° with control rotation enabled.
-- [ ] Repeat TOC navigation at all four rotations with `-no-control-rotation`; D-pad directions should remain physical while the panel remains rotated.
+- [ ] With a PDF containing an outline, test D-pad selection, expand/collapse, and hold-repeat at 0°, 90°, 180°, and 270° with the default control rotation disabled; D-pad directions should remain physical while the panel remains rotated.
+- [ ] Repeat TOC navigation at all four rotations with `-control-rotation`; controller directions should rotate with the reader.
 - [ ] Test TOC open/close, selection, expand/collapse, and other state transitions across rotations.
 - [ ] Disconnect or hot-plug the controller while TOC repeat is active; confirm repeat is cancelled cleanly.
 

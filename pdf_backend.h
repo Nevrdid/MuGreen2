@@ -42,6 +42,13 @@ int pb_page_size(pb_doc *d, int page, float *w, float *h);
 int pb_device_size(pb_doc *d, int page, float scale, int *w, int *h);
 int pb_render(pb_doc *d, int page, float scale, int night,
               int x, int y, int w, int h, pb_format fmt, void *dst, int pitch);
+#define PB_EXPORT_OK 0
+#define PB_EXPORT_RENDER_FAILED -1
+#define PB_EXPORT_WRITE_FAILED -2
+/* Render `page` (0-based) fitted inside max_w x max_h and write it as a PNG.
+ * The file is written atomically. Returns one of the PB_EXPORT_* codes; on
+ * failure pb_error_message() describes the problem. */
+int pb_export_image(pb_doc *d, int page, int max_w, int max_h, const char *path);
 int pb_search(pb_doc *d, int page, const char *needle, pb_rect *out, int max);
 int pb_outline_load(pb_doc *d, pb_outline_item **items);
 void pb_outline_free(pb_outline_item *items, int count);

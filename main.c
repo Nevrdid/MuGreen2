@@ -49,6 +49,9 @@ const char	*help_text =
 "    -fullscreen                 to startup in fullscreen mode\n"
 "    -no-fullscreen              to startup in window mode\n"
 "    -cache=<MB>                 MuPDF store size in MiB (default: 32)\n"
+"    -export=<file.png>          render one page to a PNG and exit (no display needed)\n"
+"    -export-page=<N>            page to export, 1-based (default: 1)\n"
+"    -export-size=<W>x<H>        fit the page inside this box (default: 320x320)\n"
 "    -help                       shows this help\n"
 "    -version                    displays version information\n"
 "\n"
@@ -90,6 +93,63 @@ double	ReadFraction( char *str )
 	return res;
 }
 
+static int OpenExitCode( pb_open_result result )
+{
+	switch (result)
+	{
+		case PB_OPEN_NOT_FOUND: return GREEN_EXIT_FILE_NOT_FOUND;
+		case PB_OPEN_NOT_READABLE: return GREEN_EXIT_FILE_UNREADABLE;
+		case PB_OPEN_INVALID_DOCUMENT:
+		case PB_OPEN_NOT_REGULAR: return GREEN_EXIT_INVALID_DOCUMENT;
+		case PB_OPEN_PASSWORD_REQUIRED: return GREEN_EXIT_PASSWORD_REQUIRED;
+		case PB_OPEN_INVALID_ARGUMENT:
+		case PB_OPEN_NO_MEMORY:
+		case PB_OPEN_BACKEND_ERROR:
+		case PB_OPEN_IO_ERROR:
+		default: return GREEN_EXIT_OPEN_ERROR;
+	}
+}
+
+/* Headless mode: render one page to an image file. No SDL, settings, or
+ * reading state are touched. `page` is 1-based. */
+static int ExportImage( const char *pdf, const char *out, int page, int max_w, int max_h )
+{
+	pb_doc *doc = NULL;
+	char message[512], log_message[1024];
+	pb_open_result result = pb_open( pdf, &doc, message, sizeof( message ) );
+	int rc;
+
+	if (result != PB_OPEN_OK)
+	{
+		snprintf( log_message, sizeof( log_message ), "Cannot open '%s': %s",
+			pdf, message[0] ? message : "unknown error" );
+		rc = OpenExitCode( result );
+	}
+	else if (page > pb_page_count( doc ))
+	{
+		snprintf( log_message, sizeof( log_message ), "'%s' has %d page(s); page %d was requested",
+			pdf, pb_page_count( doc ), page );
+		rc = GREEN_EXIT_USAGE;
+	}
+	else
+	{
+		int r = pb_export_image( doc, page - 1, max_w, max_h, out );
+		if (r == PB_EXPORT_OK)
+		{
+			pb_close( doc );
+			return 0;
+		}
+		snprintf( log_message, sizeof( log_message ), "Cannot export page %d of '%s' to '%s': %s",
+			page, pdf, out, pb_error_message( doc ) );
+		rc = r == PB_EXPORT_WRITE_FAILED ? GREEN_EXIT_EXPORT : GREEN_EXIT_RENDER;
+	}
+	if (doc)
+		pb_close( doc );
+	Green_LogMessage( log_message );
+	fprintf( stderr, "MuGreen2: %s\n", log_message );
+	return rc;
+}
+
 int	main( int argc, char *argv[] )
 {
 	Green_RTD	rtd;
@@ -97,6 +157,9 @@ int	main( int argc, char *argv[] )
 	int i, err = 0, pdf_count = 0;
 	size_t mupdf_store_bytes = 32u << 20;
 	char *pdf_file = NULL;
+	const char *export_path = NULL;
+	int export_page = 1, export_w = 320, export_h = 320;
+	bool export_opts_set = false, export_options_present = false;
 	
 	rtd.flags = 0;
 	rtd.doc = NULL;
@@ -116,7 +179,19 @@ int	main( int argc, char *argv[] )
 	rtd.startup_rotation = 0;
 	rtd.startup_rotation_set = false;
 	rtd.display_rotation = 0;
-	Green_LoadSettings( &rtd );
+	for (i = 1; i < argc; i++)
+	{
+		const char *arg;
+		if (argv[i][0] != '-')
+			continue;
+		arg = argv[i][1] == '-' ? &argv[i][2] : &argv[i][1];
+		if (!strncmp( arg, "export=", 7 )
+			|| !strncmp( arg, "export-page=", 12 )
+			|| !strncmp( arg, "export-size=", 12 ))
+			export_options_present = true;
+	}
+	if (!export_options_present)
+		Green_LoadSettings( &rtd );
 	
 	for (i = 1; i < argc; i++)
 	{
@@ -221,6 +296,41 @@ int	main( int argc, char *argv[] )
 			else
 				mupdf_store_bytes = (size_t)mb << 20;
 		}
+		else if (!strncmp( opt, "export=", 7 ))
+		{
+			opt += 7;
+			if (!*opt)
+				err = -1;
+			else
+				export_path = opt;
+		}
+		else if (!strncmp( opt, "export-page=", 12 ))
+		{
+			char *end;
+			long n;
+			opt += 12;
+			n = strtol( opt, &end, 10 );
+			if (end == opt || *end || n < 1 || n > 1000000)
+				err = -1;
+			else
+				export_page = (int)n;
+			export_opts_set = true;
+		}
+		else if (!strncmp( opt, "export-size=", 12 ))
+		{
+			int w, h;
+			char tail;
+			opt += 12;
+			if (sscanf( opt, "%dx%d%c", &w, &h, &tail ) != 2
+				|| w < 16 || h < 16 || w > 4096 || h > 4096)
+				err = -1;
+			else
+			{
+				export_w = w;
+				export_h = h;
+			}
+			export_opts_set = true;
+		}
 		else if (!strcmp( opt, "fullscreen" ))
 			rtd.flags |= GREEN_FULLSCREEN;
 		else if (!strcmp( opt, "no-fullscreen" ))
@@ -249,26 +359,21 @@ int	main( int argc, char *argv[] )
 		PrintHelp();
 		return GREEN_EXIT_USAGE;
 	}
+	if (!export_path && export_opts_set)
+	{
+		fprintf( stderr, "MuGreen2: -export-page and -export-size need -export=<file>.\n" );
+		return GREEN_EXIT_USAGE;
+	}
 	pb_configure( mupdf_store_bytes, -1 );
+	if (export_path)
+		return ExportImage( pdf_file, export_path, export_page, export_w, export_h );
 	{
 		char open_error[512];
 		pb_open_result result = Green_Open( &rtd, pdf_file, open_error, sizeof( open_error ) );
 		if (result != PB_OPEN_OK)
 		{
 			int exit_code;
-			switch (result)
-			{
-				case PB_OPEN_NOT_FOUND: exit_code = GREEN_EXIT_FILE_NOT_FOUND; break;
-				case PB_OPEN_NOT_READABLE: exit_code = GREEN_EXIT_FILE_UNREADABLE; break;
-				case PB_OPEN_INVALID_DOCUMENT:
-				case PB_OPEN_NOT_REGULAR: exit_code = GREEN_EXIT_INVALID_DOCUMENT; break;
-				case PB_OPEN_PASSWORD_REQUIRED: exit_code = GREEN_EXIT_PASSWORD_REQUIRED; break;
-				case PB_OPEN_INVALID_ARGUMENT:
-				case PB_OPEN_NO_MEMORY:
-				case PB_OPEN_BACKEND_ERROR:
-				case PB_OPEN_IO_ERROR:
-				default: exit_code = GREEN_EXIT_OPEN_ERROR; break;
-			}
+			exit_code = OpenExitCode( result );
 			{
 				char log_message[1024];
 				snprintf( log_message, sizeof( log_message ), "Cannot open '%s': %s",

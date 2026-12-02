@@ -551,6 +551,80 @@ int pb_render(pb_doc *d, int page, float scale, int night,
 	return 0;
 }
 
+
+int pb_export_image(pb_doc *d, int page, int max_w, int max_h, const char *path)
+{
+	fz_context *ctx;
+	fz_matrix ctm;
+	fz_pixmap *pix = NULL;
+	fz_device *dev = NULL;
+	fz_cookie cookie = { 0 };
+	char part[4096 + 16];
+	float sx, sy, scale;
+	int W, H, ok = 1, rendered = 0;
+	int saved_errno;
+
+	if (!d)
+		return PB_EXPORT_RENDER_FAILED;
+	d->last_error[0] = 0;
+	if (!path || !*path || max_w <= 0 || max_h <= 0
+		|| snprintf(part, sizeof(part), "%s.part", path) >= (int)sizeof(part))
+	{
+		set_error(d, "invalid export path or size");
+		return PB_EXPORT_RENDER_FAILED;
+	}
+	/* Remove an abandoned temporary file from an earlier interrupted export. */
+	unlink(part);
+	if (ensure_page(d, page))
+		return PB_EXPORT_RENDER_FAILED;
+	ctx = d->ctx;
+	sx = (float)max_w / (d->bounds.x1 - d->bounds.x0);
+	sy = (float)max_h / (d->bounds.y1 - d->bounds.y0);
+	scale = sx < sy ? sx : sy;
+	ctm = make_ctm(d, scale, &W, &H);
+	fz_var(pix);
+	fz_var(dev);
+	fz_var(ok);
+	fz_var(rendered);
+	fz_try(ctx)
+	{
+		/* RGB without alpha: PNG output does not use pb_render's BGR scratch format. */
+		pix = fz_new_pixmap(ctx, fz_device_rgb(ctx), W, H, NULL, 0);
+		fz_clear_pixmap_with_value(ctx, pix, 0xff);	/* opaque white paper */
+		dev = fz_new_draw_device(ctx, fz_identity, pix);
+		fz_run_display_list(ctx, d->list, dev, ctm,
+			fz_make_rect(0, 0, (float)W, (float)H), &cookie);
+		fz_close_device(ctx, dev);
+		if (cookie.errors > 0)
+			d->page_errors[page] = 1;	/* a partial thumbnail is still useful */
+		rendered = 1;
+		fz_save_pixmap_as_png(ctx, pix, part);
+	}
+	fz_always(ctx)
+	{
+		fz_drop_device(ctx, dev);
+		fz_drop_pixmap(ctx, pix);
+	}
+	fz_catch(ctx)
+	{
+		set_error(d, fz_caught_message(ctx));
+		ok = 0;
+	}
+	if (!ok)
+	{
+		unlink(part);
+		return rendered ? PB_EXPORT_WRITE_FAILED : PB_EXPORT_RENDER_FAILED;
+	}
+	if (rename(part, path))
+	{
+		saved_errno = errno;
+		set_error(d, strerror(saved_errno));
+		unlink(part);
+		return PB_EXPORT_WRITE_FAILED;
+	}
+	return PB_EXPORT_OK;
+}
+
 int pb_search(pb_doc *d, int pageno, const char *needle, pb_rect *out, int max)
 {
 	fz_context *ctx;

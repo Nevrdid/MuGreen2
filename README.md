@@ -152,6 +152,9 @@ Exactly one PDF path is required. Options may be placed before or after the path
 | `-fullscreen` | Start fullscreen |
 | `-no-fullscreen` | Start windowed |
 | `-cache=<MB>` | MuPDF store size in MiB (1–1024; default: `32`) |
+| `-export=<file.png>` | Render one page to a PNG and exit. Needs no display; reading state and settings are untouched |
+| `-export-page=<N>` | Page to export, 1-based (default: `1`; requires `-export`) |
+| `-export-size=<W>x<H>` | Fit the page inside this box (default: `320x320`; 16–4096 per side; requires `-export`) |
 | `-help` / `-h` | Show command-line help |
 | `-version` / `-v` | Show version, license and project URL |
 
@@ -175,6 +178,7 @@ MuGreen2 uses stable non-zero exit codes so launchers can distinguish common fai
 | 9 | Initial PDF page rendering failure |
 | 10 | SDL event-wait failure |
 | 11 | Framebuffer resize failure |
+| 12 | Export image could not be written |
 
 Document-opening failures print a diagnostic to standard error and append a message to `<datadir>/mugreen2.log` when the application data directory is writable. A page that fails after the reader has displayed a valid frame is replaced with an on-screen error placeholder; navigation remains available. Render failures and recoverable content warnings are also appended to the same log file. If the first frame cannot be rendered, the reader exits with code 9 and advances the saved position past the failed page where possible.
 

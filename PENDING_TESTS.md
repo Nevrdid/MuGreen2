@@ -43,6 +43,16 @@ A code review or commit is not a build/device test. Record failures only while t
 
 ## Phase 4 — Rendering and performance
 
+### Headless page export
+
+- [ ] Build with the `-export` changes and verify `pb_export_image` links against `fz_save_pixmap_as_png`.
+- [ ] Export a normal PDF: page 1 by default, `-export-page=N`, and `-export-size=WxH`; verify the output is a valid PNG, preserves aspect ratio, and fits within the requested box (allowing the documented one-pixel ceil rounding).
+- [ ] Run export with no display (no `DISPLAY`, no KMS access, over SSH); confirm SDL is not initialised and settings/state files are not modified.
+- [ ] Verify a page beyond the end exits with code 1; missing, unreadable, and password-protected PDFs exit with codes 2/3/5; a PDF with a broken target page exits with code 9.
+- [ ] Verify an unwritable or non-existent output directory exits with code 12 and leaves no `.part` file; a successful export also leaves no `.part` file.
+- [ ] Verify a page with recoverable content errors still exports a partial PNG.
+- [ ] Time one export on the A53 device with `-cache=8` for both a small and a large PDF.
+
 ### Page-turn positioning and adaptive spreads
 
 - [ ] Verify the page-turn entry rule for compatible spreads in horizontal and vertical layouts, forward/backward turns, LTR/RTL, and viewport edges. Select the page with the most top-right-centred position in LTR (with the reading-side equivalent in RTL), then enter at its top reading-side corner.

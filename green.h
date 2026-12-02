@@ -40,6 +40,7 @@ typedef enum { NATURAL, WIDTH, HEIGHT, PAGE } Green_FitMethod;
 #define GREEN_EXIT_RENDER 9
 #define GREEN_EXIT_EVENT 10
 #define GREEN_EXIT_RESIZE 11
+#define GREEN_EXIT_EXPORT 12
 typedef struct { unsigned char r, g, b, a; } Green_RGBA;
 typedef struct {
 	pb_doc *doc;

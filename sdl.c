@@ -72,8 +72,6 @@ static bool	g_toc_active = false;
 /* Tap Select for help; hold it as the hotkey for reader shortcuts. */
 static bool	g_select_button_held = false;
 static bool	g_select_chord_used = false;
-static bool	g_start_button_held = false;
-static bool	g_exit_chord = false;
 /* Face-button zoom is applied on release. */
 static bool	g_x_held = false;
 static bool	g_y_held = false;
@@ -117,7 +115,7 @@ static const char	*g_help_lines[] = {
 	"L2 / R2        Jump -10 / +10 pages (optional)",
 	"Start          Toggle PDF table of contents",
 	"Select         Tap: help / hold: Hotkey",
-	"Hotkey+Start   Exit reader (works without Guide)",
+	"B              Exit reader",
 	"Guide          Exit reader (optional)",
 	"",
 	"Hotkey shortcuts (hold Select first)",
@@ -140,7 +138,7 @@ static const char	*g_help_lines[] = {
 	"Up/Down        Move selection",
 	"Left/Right     Collapse / expand sections",
 	"A              Jump to selected section",
-	"B / Start      Close TOC",
+	"Start          Close TOC",
 	"",
 	"Optional controls",
 	"",
@@ -2235,18 +2233,16 @@ int	Green_SDL_Main( Green_RTD *rtd )
 					{
 						ListNavStop();
 						g_select_button_held = true; g_select_chord_used = false;
-						if (g_start_button_held) { g_exit_chord = true; flags |= FLAG_QUIT; }
 						break;
 					}
 					if (button == SDL_CONTROLLER_BUTTON_START)
 					{
-						g_start_button_held = true;
-						if (g_select_button_held) { g_exit_chord = true; flags |= FLAG_QUIT; }
-						else if (!g_exit_chord)
-						{
-							if (g_state == NORMAL) g_state = OpenTOCPanel( rtd, &flags );
-							else if (g_state == TOC) g_state = TOCInput( rtd, button, &flags );
-						}
+						if (g_select_button_held)
+							g_select_chord_used = true;
+						else if (g_state == NORMAL)
+							g_state = OpenTOCPanel( rtd, &flags );
+						else if (g_state == TOC)
+							g_state = TOCInput( rtd, button, &flags );
 						break;
 					}
 					if (button == SDL_CONTROLLER_BUTTON_GUIDE)
@@ -2255,6 +2251,12 @@ int	Green_SDL_Main( Green_RTD *rtd )
 						if (g_state != NORMAL || g_toc_active || g_help_active)
 						{ ListNavStop(); g_state = NORMAL; g_toc_active = g_help_active = false; flags |= FLAG_RENDER; }
 						else CloseCurrentFile( rtd, &flags );
+						break;
+					}
+					if (button == SDL_CONTROLLER_BUTTON_B && !g_select_button_held)
+					{
+						ListNavStop();
+						flags |= FLAG_QUIT;
 						break;
 					}
 					if (g_select_button_held)
@@ -2291,16 +2293,13 @@ int	Green_SDL_Main( Green_RTD *rtd )
 					if (button == SDL_CONTROLLER_BUTTON_BACK)
 					{
 						g_select_button_held = false;
-						if (!g_select_chord_used && !g_exit_chord)
+						if (!g_select_chord_used)
 						{
 							if (g_state == HELP) { ListNavStop(); g_help_active = false; g_state = NORMAL; flags |= FLAG_RENDER; }
 							else g_state = OpenHelpPanel( &flags );
 						}
-						if (!g_start_button_held) g_exit_chord = false;
 						g_select_chord_used = false;
 					}
-					else if (button == SDL_CONTROLLER_BUTTON_START)
-					{ g_start_button_held = false; if (!g_select_button_held) g_exit_chord = false; }
 					else if (button == g_list_nav_button)
 						ListNavStop();
 					else if (button == SDL_CONTROLLER_BUTTON_X && g_y_held)
@@ -2345,7 +2344,7 @@ int	Green_SDL_Main( Green_RTD *rtd )
 					if (controller && SDL_JoystickInstanceID( SDL_GameControllerGetJoystick( controller ) ) == event.cdevice.which)
 					{
 						SDL_GameControllerClose( controller ); controller = OpenFirstController();
-						g_select_button_held = g_select_chord_used = g_start_button_held = g_exit_chord = false;
+						g_select_button_held = g_select_chord_used = false;
 						g_x_held = g_y_held = g_l2_held = g_r2_held = false; ListNavStop();
 					}
 					break;

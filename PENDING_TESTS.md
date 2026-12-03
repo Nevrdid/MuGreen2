@@ -34,6 +34,10 @@ A code review or commit is not a build/device test. Record failures only while t
 
 ## Phase 3 — Reading and navigation
 
+### Exit binding
+
+- [ ] Verify standalone B exits the reader from normal reading, TOC, and help; Select+B still toggles night mode while reading; Start still opens/closes the TOC; and Guide remains an optional exit control.
+
 ### Table of contents
 
 - [ ] Build the current TOC changes.

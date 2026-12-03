@@ -115,7 +115,7 @@ static const char	*g_help_lines[] = {
 	"L2 / R2        Jump -10 / +10 pages (optional)",
 	"Start          Toggle PDF table of contents",
 	"Select         Tap: help / hold: Hotkey",
-	"B              Exit reader",
+	"B              Exit reader / cancel TOC or help",
 	"Guide          Exit reader (optional)",
 	"",
 	"Hotkey shortcuts (hold Select first)",
@@ -138,6 +138,7 @@ static const char	*g_help_lines[] = {
 	"Up/Down        Move selection",
 	"Left/Right     Collapse / expand sections",
 	"A              Jump to selected section",
+	"B              Close TOC",
 	"Start          Close TOC",
 	"",
 	"Optional controls",
@@ -2253,7 +2254,7 @@ int	Green_SDL_Main( Green_RTD *rtd )
 						else CloseCurrentFile( rtd, &flags );
 						break;
 					}
-					if (button == SDL_CONTROLLER_BUTTON_B && !g_select_button_held)
+					if (button == SDL_CONTROLLER_BUTTON_B && !g_select_button_held && g_state == NORMAL)
 					{
 						ListNavStop();
 						flags |= FLAG_QUIT;

@@ -28,7 +28,7 @@ This is a single-document reader for Linux devices. The build supports AArch64, 
 | L2 / R2 | Jump -10 / +10 pages (optional) |
 | Start | Toggle document table of contents |
 | Select | Tap for help; hold as a modifier |
-| B | Exit reader |
+| B | Exit reader; cancel / close TOC or Help |
 | Guide | Exit (optional) |
 | Select + B | Toggle night mode |
 | Select + L1 | Toggle dual-page mode |

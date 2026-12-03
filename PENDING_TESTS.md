@@ -36,7 +36,7 @@ A code review or commit is not a build/device test. Record failures only while t
 
 ### Exit binding
 
-- [ ] Verify standalone B exits the reader from normal reading, TOC, and help; Select+B still toggles night mode while reading; Start still opens/closes the TOC; and Guide remains an optional exit control.
+- [ ] Verify standalone B exits the reader from normal reading but closes TOC and Help; A selects a TOC entry and does not dismiss Help; Select+B still toggles night mode while reading; Start still opens/closes the TOC; and Guide remains an optional exit control.
 
 ### Table of contents
 

@@ -124,10 +124,10 @@ static int PrintPageCount( const char *pdf )
 		snprintf( log_message, sizeof( log_message ), "Cannot open '%s': %s",
 			pdf, message[0] ? message : "unknown error" );
 		Green_LogMessage( log_message );
-		fprintf( stderr, "MuGreen2: %s\\n", log_message );
+		fprintf( stderr, "MuGreen2: %s\n", log_message );
 		return OpenExitCode( result );
 	}
-	printf( "%d\\n", pb_page_count( doc ) );
+	printf( "%d\n", pb_page_count( doc ) );
 	pb_close( doc );
 	return 0;
 }

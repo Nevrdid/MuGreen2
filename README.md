@@ -155,6 +155,7 @@ Exactly one PDF path is required. Options may be placed before or after the path
 | `-export=<file.png>` | Render one page to a PNG and exit. Needs no display; reading state and settings are untouched |
 | `-export-page=<N>` | Page to export, 1-based (default: `1`; requires `-export`) |
 | `-export-size=<W>x<H>` | Fit the page inside this box (default: `320x320`; 16–4096 per side; requires `-export`) |
+| `-page-count` | Print the number of pages and exit. Needs no display |
 | `-help` / `-h` | Show command-line help |
 | `-version` / `-v` | Show version, license and project URL |
 

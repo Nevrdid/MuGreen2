@@ -52,6 +52,7 @@ const char	*help_text =
 "    -export=<file.png>          render one page to a PNG and exit (no display needed)\n"
 "    -export-page=<N>            page to export, 1-based (default: 1)\n"
 "    -export-size=<W>x<H>        fit the page inside this box (default: 320x320)\n"
+"    -page-count                 print the number of pages and exit (no display needed)\n"
 "    -help                       shows this help\n"
 "    -version                    displays version information\n"
 "\n"
@@ -110,6 +111,27 @@ static int OpenExitCode( pb_open_result result )
 	}
 }
 
+/* Headless: print the number of pages on stdout and exit. No SDL, settings,
+ * or reading state are touched. */
+static int PrintPageCount( const char *pdf )
+{
+	pb_doc *doc = NULL;
+	char message[512], log_message[1024];
+	pb_open_result result = pb_open( pdf, &doc, message, sizeof( message ) );
+
+	if (result != PB_OPEN_OK)
+	{
+		snprintf( log_message, sizeof( log_message ), "Cannot open '%s': %s",
+			pdf, message[0] ? message : "unknown error" );
+		Green_LogMessage( log_message );
+		fprintf( stderr, "MuGreen2: %s\\n", log_message );
+		return OpenExitCode( result );
+	}
+	printf( "%d\\n", pb_page_count( doc ) );
+	pb_close( doc );
+	return 0;
+}
+
 /* Headless mode: render one page to an image file. No SDL, settings, or
  * reading state are touched. `page` is 1-based. */
 static int ExportImage( const char *pdf, const char *out, int page, int max_w, int max_h )
@@ -155,6 +177,7 @@ int	main( int argc, char *argv[] )
 	Green_RTD	rtd;
 	char	*opt;
 	int i, err = 0, pdf_count = 0;
+	bool page_count_only = false;
 	size_t mupdf_store_bytes = 32u << 20;
 	char *pdf_file = NULL;
 	const char *export_path = NULL;
@@ -187,7 +210,8 @@ int	main( int argc, char *argv[] )
 		arg = argv[i][1] == '-' ? &argv[i][2] : &argv[i][1];
 		if (!strncmp( arg, "export=", 7 )
 			|| !strncmp( arg, "export-page=", 12 )
-			|| !strncmp( arg, "export-size=", 12 ))
+			|| !strncmp( arg, "export-size=", 12 )
+			|| !strcmp( arg, "page-count" ))
 			export_options_present = true;
 	}
 	if (!export_options_present)
@@ -305,6 +329,8 @@ int	main( int argc, char *argv[] )
 			else
 				mupdf_store_bytes = (size_t)mb << 20;
 		}
+		else if (!strcmp( opt, "page-count" ))
+			page_count_only = true;
 		else if (!strncmp( opt, "export=", 7 ))
 		{
 			opt += 7;
@@ -368,12 +394,19 @@ int	main( int argc, char *argv[] )
 		PrintHelp();
 		return GREEN_EXIT_USAGE;
 	}
+	if (page_count_only && export_path)
+	{
+		fprintf( stderr, "MuGreen2: -page-count cannot be combined with -export.\n" );
+		return GREEN_EXIT_USAGE;
+	}
 	if (!export_path && export_opts_set)
 	{
 		fprintf( stderr, "MuGreen2: -export-page and -export-size need -export=<file>.\n" );
 		return GREEN_EXIT_USAGE;
 	}
 	pb_configure( mupdf_store_bytes, -1 );
+	if (page_count_only)
+		return PrintPageCount( pdf_file );
 	if (export_path)
 		return ExportImage( pdf_file, export_path, export_page, export_w, export_h );
 	{

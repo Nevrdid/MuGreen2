@@ -53,6 +53,7 @@ A code review or commit is not a build/device test. Record failures only while t
 - [ ] Verify an unwritable or non-existent output directory exits with code 12 and leaves no `.part` file; a successful export also leaves no `.part` file.
 - [ ] Verify a page with recoverable content errors still exports a partial PNG.
 - [ ] Time one export on the A53 device with `-cache=8` for both a small and a large PDF.
+- [ ] `-page-count` prints the page count of a normal PDF and exits 0; missing, unreadable and password PDFs exit 2/3/5 with nothing on stdout; with no display it does not initialise SDL or touch settings/state.
 
 ### Page-turn positioning and adaptive spreads
 

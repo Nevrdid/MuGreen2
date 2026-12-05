@@ -16,6 +16,7 @@ This is a single-document reader for Linux devices. The build supports AArch64, 
 
 ### Controller layout
 
+![Bindings](https://raw.githubusercontent.com/Nevrdid/MuGreen2/refs/heads/main/MuGreen2_Bindings.png)
 
 | Input | Action |
 | --- | --- |

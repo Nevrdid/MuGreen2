@@ -195,6 +195,7 @@ int	main( int argc, char *argv[] )
 	rtd.zoomstep = 1.2;	/* ~20% per zoom click */
 	rtd.side_by_side = 0;
 	rtd.spread_vertical = false;
+	rtd.cover_page_offset = false;
 	rtd.xbox_layout = true;
 	rtd.controls_rotate = false;
 	rtd.night = false;

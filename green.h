@@ -60,6 +60,7 @@ typedef struct {
 	bool night;
 	bool right_to_left;
 	bool spread_vertical;
+	bool cover_page_offset;
 	/* Controller face-button convention; false = Nintendo, true = Xbox. */
 	bool xbox_layout;
 	/* Rotate controller directions/buttons with the reader rotation. */

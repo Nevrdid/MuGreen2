@@ -82,7 +82,6 @@ This file describes work that is still ahead. Completed features and implementat
 ### Formats and document preferences
 
 - Consider CBZ and image-document support; CBZ/image support is disabled in the current MuPDF build configuration and should have relatively small binary impact without extra fonts. EPUB can remain optional because of its font and binary-size implications.
-- Add a configurable cover-page offset for facing-page layouts; current pairing starts with the first two document pages, while some books use a separate cover.
 - Consider persisting dual-page mode and spread orientation per document rather than only globally.
 
 ### Reading tools and presentation

@@ -122,6 +122,7 @@ static const char	*g_help_lines[] = {
 	"",
 	"Hotkey+Up      Toggle stack axis",
 	"Hotkey+B       Toggle night mode",
+	"Hotkey+X       Toggle cover-page offset",
 	"Hotkey+L1      Toggle dual-page mode",
 	"Hotkey+R1      Toggle right-to-left manga reading",
 	"",
@@ -131,6 +132,7 @@ static const char	*g_help_lines[] = {
 	"Default scroll step: 90% of viewport",
 	"Page/spread number appears briefly after navigation",
 	"Dual-page mode pairs consecutive pages where possible",
+	"Cover offset: page 1 alone, then 2-3, 4-5, etc.",
 	"Rotate the reader to match the handheld orientation",
 	"",
 	"In document TOC",
@@ -871,7 +873,8 @@ static RState TOCInput(Green_RTD *rtd, Uint8 button, unsigned short *flags)
 }
 
 /* Horizontal spread order follows reading direction; vertical spreads
- * always retain document order. */
+ * always retain document order. The optional cover offset leaves page 1
+ * unpaired, then groups pages 2-3, 4-5, and so on. */
 static int LogicalSpreadOrderReversed(Green_RTD *rtd)
 {
     return !rtd->spread_vertical && rtd->right_to_left;
@@ -1115,14 +1118,17 @@ static int GetLogicalSpreadMetrics(Green_RTD *rtd, SDL_Surface *display,
     double base_scale;
     int check_lw, check_lh, check_rw, check_rh;
     if (!rtd->side_by_side || doc->page_count < 2) return 0;
-    /* Keep the original fixed slots: (0,1), (2,3), and so on. A mismatch
-     * splits that slot; it never shifts either page into another pair. */
-    if (doc->page_cur % 2 == 0) {
-        *lp = doc->page_cur;
-        *rp = doc->page_cur + 1;
-    } else {
-        *lp = doc->page_cur - 1;
-        *rp = doc->page_cur;
+    /* Pairing slots are fixed. The cover-offset mode leaves page zero
+     * alone, then pairs (1,2), (3,4), and so on. A mismatch splits its slot;
+     * it never shifts either page into another pair. */
+    if (rtd->cover_page_offset && doc->page_cur == 0)
+        return 0;
+    {
+        int first = rtd->cover_page_offset
+            ? 1 + ((doc->page_cur - 1) / 2) * 2
+            : (doc->page_cur / 2) * 2;
+        *lp = first;
+        *rp = first + 1;
     }
     if (*lp < 0 || *rp < 0 || *lp >= doc->page_count || *rp >= doc->page_count)
         return 0;
@@ -1187,8 +1193,8 @@ static int LogicalSpreadPageTurn(Green_RTD *rtd, SDL_Surface *display,
     current_start = current_end = doc->page_cur;
     if (GetLogicalSpreadMetrics(rtd, display, &scale, &lp, &rp,
         &lw, &lh, &rw, &rh, &vertical)) {
-        current_start = (doc->page_cur / 2) * 2;
-        current_end = current_start + 1;
+        current_start = lp < rp ? lp : rp;
+        current_end = lp > rp ? lp : rp;
     }
     target_page = page_delta > 0 ? current_end + 1 : current_start - 1;
     if (target_page < 0 || target_page >= doc->page_count
@@ -1517,8 +1523,8 @@ static void RenderLogicalPageIndicator(SDL_Surface *display, Green_RTD *rtd,
 		double scale;
 		if (GetLogicalSpreadMetrics(rtd, display, &scale,
 			&lp, &rp, &lw, &lh, &rw, &rh, &vertical)) {
-			first = (doc->page_cur / 2) * 2;
-			last = first + 1;
+			first = lp < rp ? lp : rp;
+			last = lp > rp ? lp : rp;
 		}
 	}
 	if (last < doc->page_count && last != first)
@@ -1947,6 +1953,15 @@ static void SelectChord(Green_RTD *rtd, Uint8 button, unsigned short *flags)
 			Green_SaveSettings(rtd);
 			*flags |= FLAG_RENDER;
 			break;
+		case SDL_CONTROLLER_BUTTON_X:
+			rtd->cover_page_offset = !rtd->cover_page_offset;
+			if (doc)
+				doc->xoffset = doc->yoffset = 0;
+			ShowActionMessage(rtd->cover_page_offset
+				? "Cover-page offset ON" : "Cover-page offset OFF");
+			Green_SaveSettings(rtd);
+			*flags |= FLAG_RENDER;
+			break;
 		case SDL_CONTROLLER_BUTTON_DPAD_LEFT:
 		case SDL_CONTROLLER_BUTTON_DPAD_RIGHT:
 			if (doc)
@@ -2166,7 +2181,7 @@ int	Green_SDL_Main( Green_RTD *rtd )
 						group_end = rtd->doc->page_cur;
 						if (GetLogicalSpreadMetrics(rtd, DrawSurface(), &scale,
 							&lp, &rp, &lw, &lh, &rw, &rh, &vertical))
-							group_end = (rtd->doc->page_cur / 2) * 2 + 1;
+							group_end = lp > rp ? lp : rp;
 						if (failed_page > group_end) group_end = failed_page;
 						if (group_end + 1 < rtd->doc->page_count)
 							rtd->doc->page_cur = group_end + 1;

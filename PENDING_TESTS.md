@@ -25,6 +25,7 @@ A code review or commit is not a build/device test. Record failures only while t
 
 - [ ] Verify state saving after normal exit and forced termination during/after the debounce and atomic-write window.
 - [ ] Verify `controls_rotate` defaults to `0`, is saved as `1` after a launch with `-control-rotation`, and is restored on the next launch; verify `-control-rotation=false` overrides a saved `1`, then persists `0` on exit; verify bare `-control-rotation` and `-control-rotation=true` both enable it, while invalid boolean values are rejected. Confirm older settings files without the key retain the default `0`.
+- [ ] Verify Select+X toggles the cover-page offset, resets spread positioning, persists the setting across launches, and leaves normal X zoom unchanged when Select is not held.
 
 ### SDL controller mappings
 
@@ -67,7 +68,7 @@ A code review or commit is not a build/device test. Record failures only while t
 - [ ] In single-page RTL, verify horizontal arrival side follows the direction of the key pressed.
 - [ ] Complete the dual-page zoom-anchor matrix across compatible horizontal/vertical spreads, different pan positions, and viewport edges, including differing non-stacking dimensions.
 - [ ] Test an odd-page document's unpaired final page in horizontal and vertical layouts, all fit modes, zoom/pan, LTR/RTL, and after page skipping.
-- [ ] Verify fixed pairing slots (1–2, 3–4, etc.): incompatible stacking-axis dimensions split a pair without re-pairing across slots; later compatible pairs remain paired.
+- [ ] Verify fixed pairing slots in both modes: default 1–2, 3–4, etc.; cover-offset 2–3, 4–5, etc. Page 1 must remain a single page in cover-offset mode. Incompatible stacking-axis dimensions must split a pair without re-pairing across slots; later compatible pairs remain paired.
 - [ ] Verify unpaired pages retain the normal dual-page slot scale, including fit modes, zoom anchoring, pan bounds, page indicator, and page-turn entry.
 - [ ] Verify a one-page PDF in dual-page mode uses one unpaired virtual spread slot at the normal dual-page scale.
 - [ ] Test paired/unpaired transitions with D-pad and shoulder controls in LTR and RTL.

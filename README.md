@@ -31,6 +31,7 @@ This is a single-document reader for Linux devices. The build supports AArch64, 
 | B | Exit reader; cancel / close TOC or Help |
 | Guide | Exit (optional) |
 | Select + B | Toggle night mode |
+| Select + X | Toggle cover-page offset (page 1 alone, then 2–3, 4–5, etc.) |
 | Select + L1 | Toggle dual-page mode |
 | Select + R1 | Toggle right-to-left manga reading |
 
@@ -200,7 +201,7 @@ Both dependency build scripts verify pinned SHA-256 checksums before extracting 
 
 ## Saved settings and document state
 
-Global preferences (night mode, right-to-left reading, dual-page mode, spread orientation, controller face-button layout, and controller rotation) are stored in `<datadir>/settings`. Controller rotation defaults to off. `-control-rotation` (or `-control-rotation=true`) enables it; `-control-rotation=false` disables it. A bare `-control-rotation` means `true`. A supplied value overrides the saved preference for that launch, and the effective value is saved on exit. Per-document reading state is stored in `<datadir>/documents/`.
+Global preferences (night mode, right-to-left reading, dual-page mode, spread orientation, cover-page offset, controller face-button layout, and controller rotation) are stored in `<datadir>/settings`. Controller rotation defaults to off. `-control-rotation` (or `-control-rotation=true`) enables it; `-control-rotation=false` disables it. A bare `-control-rotation` means `true`. A supplied value overrides the saved preference for that launch, and the effective value is saved on exit. Per-document reading state is stored in `<datadir>/documents/`.
 
 The data directory is selected in this order:
 

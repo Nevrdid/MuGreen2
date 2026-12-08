@@ -5,6 +5,7 @@
  */
 /* document_backend.c - see document_backend.h. Tested against the MuPDF 1.2x API; not yet compiled
  * on the target: if a signature differs in your version, the compiler will point at it. */
+#define _XOPEN_SOURCE 700
 #include <math.h>
 #include <stdlib.h>
 #include <stdio.h>
@@ -46,51 +47,163 @@ static size_t g_store = 32u << 20;
 static int   g_aa = 8;
 static uint8_t *g_scratch;	/* BGRA scratch for the RGB565 path */
 static size_t g_scratch_sz;
+static char *g_reading_font;
 
-/* Optional user CSS lets users provide @font-face rules for additional EPUB
- * fonts without rebuilding MuPDF. MuPDF copies the stylesheet into its context. */
+static int is_builtin_reading_font(const char *font)
+{
+	return font && (!strcmp(font, "serif") || !strcmp(font, "sans-serif")
+		|| !strcmp(font, "monospace"));
+}
+
+int db_configure_font(const char *font)
+{
+	char *copy = NULL;
+
+	if (font && *font)
+	{
+		if (is_builtin_reading_font(font))
+			copy = strdup(font);
+		else
+		{
+			struct stat st;
+			copy = realpath(font, NULL);
+			if (!copy || stat(copy, &st) || !S_ISREG(st.st_mode) || access(copy, R_OK))
+			{
+				free(copy);
+				return -1;
+			}
+		}
+		if (!copy)
+			return -1;
+	}
+	free(g_reading_font);
+	g_reading_font = copy;
+	return 0;
+}
+
+/* Convert an absolute filesystem path to a file URI suitable for CSS. */
+static char *font_file_uri(const char *path)
+{
+	static const char hex[] = "0123456789ABCDEF";
+	size_t i, n = strlen(path), out = 0;
+	char *uri = malloc(7 + n * 3 + 1);
+
+	if (!uri)
+		return NULL;
+	memcpy(uri, "file://", 7);
+	out = 7;
+	for (i = 0; i < n; ++i)
+	{
+		unsigned char ch = (unsigned char)path[i];
+		if ((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z')
+			|| (ch >= '0' && ch <= '9') || ch == '/' || ch == '-'
+			|| ch == '_' || ch == '.' || ch == '~')
+			uri[out++] = (char)ch;
+		else
+		{
+			uri[out++] = '%';
+			uri[out++] = hex[ch >> 4];
+			uri[out++] = hex[ch & 15];
+		}
+	}
+	uri[out] = 0;
+	return uri;
+}
+
+/* Optional user CSS is combined with the selected reading font. The selected
+ * family is appended with !important so it takes precedence over publication
+ * styling; MuPDF still supplies glyph fallback for characters it lacks. */
 static void load_user_css(fz_context *ctx)
 {
 	const char *path = getenv("MUGREEN2_USER_CSS");
-	FILE *file;
-	long length;
-	char *css;
+	FILE *file = NULL;
+	long length = 0;
+	char *user_css = NULL, *font_css = NULL, *combined = NULL, *uri = NULL;
+	size_t font_len = 0, total = 0;
 
-	if (!path || !*path)
-		return;
-	file = fopen(path, "rb");
-	if (!file)
+	if (path && *path)
 	{
-		fprintf(stderr, "MuGreen2: cannot open user CSS '%s': %s\n", path, strerror(errno));
-		return;
+		file = fopen(path, "rb");
+		if (!file)
+			fprintf(stderr, "MuGreen2: cannot open user CSS '%s': %s\n", path, strerror(errno));
+		else if (fseek(file, 0, SEEK_END) || (length = ftell(file)) < 0 || length > (1 << 20))
+			fprintf(stderr, "MuGreen2: ignoring invalid or oversized user CSS '%s'\n", path);
+		else
+		{
+			rewind(file);
+			user_css = malloc((size_t)length + 1);
+			if (user_css && fread(user_css, 1, (size_t)length, file) == (size_t)length)
+				user_css[length] = 0;
+			else
+			{
+				fprintf(stderr, "MuGreen2: cannot read user CSS '%s'\n", path);
+				free(user_css);
+				user_css = NULL;
+				length = 0;
+			}
+		}
+		if (file)
+			fclose(file);
 	}
-	if (fseek(file, 0, SEEK_END) || (length = ftell(file)) < 0 || length > (1 << 20))
+	if (g_reading_font)
 	{
-		fprintf(stderr, "MuGreen2: ignoring invalid or oversized user CSS '%s'\n", path);
-		fclose(file);
-		return;
+		if (is_builtin_reading_font(g_reading_font))
+		{
+			font_len = strlen(g_reading_font) + 64;
+			font_css = malloc(font_len);
+			if (font_css)
+				snprintf(font_css, font_len,
+					"\n* { font-family: \"%s\" !important; }\n", g_reading_font);
+		}
+		else
+		{
+			uri = font_file_uri(g_reading_font);
+			if (uri)
+			{
+				font_len = strlen(uri) + 256;
+				font_css = malloc(font_len);
+				if (font_css)
+					snprintf(font_css, font_len,
+						"\n@font-face { font-family: \"MuGreen2Selected\"; "
+						"src: url(\"%s\"); font-weight: normal; font-style: normal; }\n"
+						"* { font-family: \"MuGreen2Selected\" !important; }\n", uri);
+			}
+		}
+		if (!font_css)
+			fprintf(stderr, "MuGreen2: could not construct selected font stylesheet\n");
 	}
-	rewind(file);
-	css = malloc((size_t)length + 1);
-	if (!css)
+	if (user_css || font_css)
 	{
-		fclose(file);
-		return;
+		total = (user_css ? (size_t)length : 0) + (font_css ? strlen(font_css) : 0) + 2;
+		combined = malloc(total);
+		if (combined)
+		{
+			size_t used = 0;
+			if (user_css)
+			{
+				memcpy(combined, user_css, (size_t)length);
+				used = (size_t)length;
+			}
+			if (font_css)
+			{
+				if (used)
+					combined[used++] = '\n';
+				memcpy(combined + used, font_css, strlen(font_css));
+				used += strlen(font_css);
+			}
+			combined[used] = 0;
+			fz_try(ctx)
+				fz_set_user_css(ctx, combined);
+			fz_catch(ctx)
+				fprintf(stderr, "MuGreen2: cannot apply user/reading font CSS: %s\n", fz_caught_message(ctx));
+		}
+		else
+			fprintf(stderr, "MuGreen2: out of memory combining user CSS and reading font\n");
 	}
-	if (fread(css, 1, (size_t)length, file) != (size_t)length)
-	{
-		fprintf(stderr, "MuGreen2: cannot read user CSS '%s'\n", path);
-		free(css);
-		fclose(file);
-		return;
-	}
-	css[length] = 0;
-	fclose(file);
-	fz_try(ctx)
-		fz_set_user_css(ctx, css);
-	fz_catch(ctx)
-		fprintf(stderr, "MuGreen2: cannot apply user CSS '%s': %s\n", path, fz_caught_message(ctx));
-	free(css);
+	free(user_css);
+	free(font_css);
+	free(combined);
+	free(uri);
 }
 
 const char *db_backend_name(void)

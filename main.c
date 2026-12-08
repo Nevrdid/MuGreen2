@@ -49,6 +49,8 @@ const char	*help_text =
 "    -fullscreen                 to startup in fullscreen mode\n"
 "    -no-fullscreen              to startup in window mode\n"
 "    -cache=<MB>                 MuPDF store size in MiB (default: 32)\n"
+"    -font=<name|file>           reading font: serif, sans-serif, monospace, or TTF/OTF path\n"
+"    -list-fonts                 list built-in reading fonts and external-font syntax\n"
 "    -export=<file.png>          render one page to a PNG and exit (no display needed)\n"
 "    -export-page=<N>            page to export, 1-based (default: 1)\n"
 "    -export-size=<W>x<H>        fit the page inside this box (default: 320x320)\n"
@@ -58,7 +60,7 @@ const char	*help_text =
 "\n"
 "Environment variables:\n"
 "    MUGREEN2_DATA_DIR           application settings and reading-state directory\n"
-"    MUGREEN2_USER_CSS           optional HTML/EPUB stylesheet (including @font-face rules)\n"
+"    MUGREEN2_USER_CSS           optional HTML/EPUB/TXT stylesheet (including @font-face rules)\n"
 "\n"
 "Further help is available online:\n"
 "    https://github.com/Nevrdid/MuGreen2\n";
@@ -96,6 +98,16 @@ double	ReadFraction( char *str )
 	
 	res /= tmp;
 	return res;
+}
+
+static void PrintFonts(void)
+{
+	puts( "Built-in reading fonts:" );
+	puts( "    serif       MuPDF Charis SIL serif family" );
+	puts( "    sans-serif  MuPDF Helvetica-compatible family" );
+	puts( "    monospace   MuPDF Courier-compatible family" );
+	puts( "" );
+	puts( "External fonts: use -font=/path/to/font.ttf or -font=/path/to/font.otf" );
 }
 
 static int OpenExitCode( db_open_result result )
@@ -181,7 +193,8 @@ int	main( int argc, char *argv[] )
 	Green_RTD	rtd;
 	char	*opt;
 	int i, err = 0, document_count = 0;
-	bool page_count_only = false;
+	bool page_count_only = false, list_fonts = false;
+	const char *reading_font = NULL;
 	size_t mupdf_store_bytes = 32u << 20;
 	char *document_file = NULL;
 	const char *export_path = NULL;
@@ -216,7 +229,8 @@ int	main( int argc, char *argv[] )
 		if (!strncmp( arg, "export=", 7 )
 			|| !strncmp( arg, "export-page=", 12 )
 			|| !strncmp( arg, "export-size=", 12 )
-			|| !strcmp( arg, "page-count" ))
+			|| !strcmp( arg, "page-count" )
+			|| !strcmp( arg, "list-fonts" ))
 			export_options_present = true;
 	}
 	if (!export_options_present)
@@ -336,6 +350,16 @@ int	main( int argc, char *argv[] )
 		}
 		else if (!strcmp( opt, "page-count" ))
 			page_count_only = true;
+		else if (!strcmp( opt, "list-fonts" ))
+			list_fonts = true;
+		else if (!strncmp( opt, "font=", 5 ))
+		{
+			opt += 5;
+			if (!*opt)
+				err = -1;
+			else
+				reading_font = opt;
+		}
 		else if (!strncmp( opt, "export=", 7 ))
 		{
 			opt += 7;
@@ -386,6 +410,12 @@ int	main( int argc, char *argv[] )
 		}
 	}
 	
+	if (list_fonts)
+	{
+		PrintFonts();
+		return 0;
+	}
+
 	for (i = 1; i < argc; i++)
 		if (argv[i][0] != '-')
 		{
@@ -407,6 +437,11 @@ int	main( int argc, char *argv[] )
 	if (!export_path && export_opts_set)
 	{
 		fprintf( stderr, "MuGreen2: -export-page and -export-size need -export=<file>.\n" );
+		return GREEN_EXIT_USAGE;
+	}
+	if (db_configure_font( reading_font ))
+	{
+		fprintf( stderr, "MuGreen2: invalid or unreadable font: %s\n", reading_font ? reading_font : "" );
 		return GREEN_EXIT_USAGE;
 	}
 	db_configure( mupdf_store_bytes, -1 );

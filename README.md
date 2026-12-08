@@ -1,13 +1,13 @@
 # MuGreen2
 
-A lightweight, controller-driven document reader based on the Green reader, using **MuPDF** for PDF, EPUB, CBZ, and CBR rendering and **SDL2** for display and game-controller input through SDL's GameController API.
+A lightweight, controller-driven document reader based on the Green reader, using **MuPDF** for PDF, EPUB, TXT, CBZ, and CBR rendering and **SDL2** for display and game-controller input through SDL's GameController API.
 
 This is a single-document reader for Linux devices. The build supports AArch64, 32-bit ARM hard-float, and native host targets.
 
 ## Features
 
-- Opens one document per invocation (PDF, EPUB, CBZ, or CBR).
-- MuPDF-backed PDF, EPUB, CBZ, and CBR rendering.
+- Opens one document per invocation (PDF, EPUB, TXT, CBZ, or CBR).
+- MuPDF-backed PDF, EPUB, TXT, CBZ, and CBR rendering.
 - SDL2 display and controller input.
 - Document table of contents (when present in the PDF).
 - Controller-oriented navigation, zoom, rotation, dual-page view, and night mode.
@@ -85,7 +85,7 @@ MuGreen2 is a focused adaptation of Florian Tobias Schandinat's [Green](https://
 ### What this means in practice
 
 - MuPDF replaces libpoppler as the PDF parsing and rendering engine.
-- The reader is deliberately single-document: launch `mugreen2` again for another document rather than switching between several open documents. PDF, EPUB, CBZ, and CBR documents are supported. EPUB files use MuPDF's reflowable HTML layout; CBZ and CBR archives expose their images as ordinary fixed-layout pages. CBR uses MuPDF's comic-book handler with libarchive as its RAR archive reader. All four formats use the reader's existing page navigation, rotation, night mode, and dual-page presentation.
+- The reader is deliberately single-document: launch `mugreen2` again for another document rather than switching between several open documents. PDF, EPUB, TXT, CBZ, and CBR documents are supported. EPUB and TXT files use MuPDF's reflowable HTML layout; CBZ and CBR archives expose their images as ordinary fixed-layout pages. CBR uses MuPDF's comic-book handler with libarchive as its RAR archive reader. All five formats use the reader's existing page navigation, rotation, night mode, and dual-page presentation.
 - Input is handled through SDL2's GameController API. MuGreen2 currently uses a controller-first interface; keyboard navigation is not implemented.
 - The document outline is exposed as an on-screen, navigable table of contents when the document provides one.
 - The view can be rotated, shown in dual-page mode, and switched to night mode. In dual-page mode, both pages form one continuous spread for scrolling and zooming; zoom is anchored at the current viewport centre. Horizontal stacking is the default and remains horizontal from the user's viewing orientation at all reader rotations; hold Select and press D-pad Up to toggle vertical stacking. Select+B remains the night-mode shortcut. Per-document position and view settings are restored on a later launch.
@@ -95,21 +95,17 @@ The original Green-derived files retain Florian Tobias Schandinat's copyright an
 
 ## Build
 
-The build scripts support `ARCH=aarch64`, `ARCH=armhf`, and `ARCH=native`. The bundled MuPDF build enables CBZ, CBR, HTML, and EPUB support. CBZ uses MuPDF's built-in comic-book handler; CBR uses the same handler with libarchive. Libarchive is built as a static library for the selected target and linked into MuGreen2, so CBR support adds no separate runtime library dependency. MuPDF's built-in Charis SIL font is retained for HTML/EPUB text, alongside the Base-14 fonts. Fonts embedded in EPUB publications are handled by MuPDF. Additional fonts can be supplied with a user stylesheet: set `MUGREEN2_USER_CSS` to a CSS file containing `@font-face` rules, and reference font files with absolute `file://` URLs.
+The build scripts support `ARCH=aarch64`, `ARCH=armhf`, and `ARCH=native`. The bundled MuPDF build enables CBZ, CBR, HTML (including its TXT handler), and EPUB support. Plain-text files are converted by MuPDF into reflowable HTML and use the same pagination and font layout as EPUB. CBZ uses MuPDF's built-in comic-book handler; CBR uses the same handler with libarchive. Libarchive is built as a static library for the selected target and linked into MuGreen2, so CBR support adds no separate runtime library dependency. MuPDF's built-in Charis SIL, Helvetica-compatible, and Courier-compatible reading families are available to the HTML/EPUB/TXT layout engine. EPUB-embedded fonts remain available when no reading-font override is selected. Use `-font=<name>` to select one of the built-in reading families, or pass a TTF/OTF file path to use an external font. The selected family is applied to EPUB and TXT text while MuPDF retains its glyph fallback handling.
 
-For example, a custom stylesheet can register a font and make it the preferred EPUB face:
+List the built-in choices with `mugreen2 -list-fonts`. For example:
 
-```css
-@font-face {
-    font-family: "ReaderFont";
-    src: url("file:///mnt/SDCARD/Fonts/ReaderFont.ttf");
-}
-body {
-    font-family: "ReaderFont", serif;
-}
+```sh
+./mugreen2 -font=serif /path/to/book.epub
+./mugreen2 -font=sans-serif /path/to/book.txt
+./mugreen2 -font=/mnt/SDCARD/Fonts/AtkinsonHyperlegible-Regular.ttf /path/to/book.epub
 ```
 
-Launch MuGreen2 with `MUGREEN2_USER_CSS=/path/to/reader.css`. The stylesheet is loaded once when the MuPDF context is initialized. Install the matching compiler and, for cross-builds, a target sysroot containing the platform development files required by SDL2. AArch64/ARMHF builds require libdrm, libgbm, EGL and GLES2 headers and libraries for KMSDRM/OpenGL ES 2. If `SYSROOT` is not supplied, the build scripts ask the selected compiler for its sysroot with `-print-sysroot`; a compiler with no separate sysroot is supported.
+`MUGREEN2_USER_CSS` remains available for additional HTML/EPUB styling and custom `@font-face` rules. Its stylesheet is loaded once when the MuPDF context is initialized. Install the matching compiler and, for cross-builds, a target sysroot containing the platform development files required by SDL2. AArch64/ARMHF builds require libdrm, libgbm, EGL and GLES2 headers and libraries for KMSDRM/OpenGL ES 2. If `SYSROOT` is not supplied, the build scripts ask the selected compiler for its sysroot with `-print-sysroot`; a compiler with no separate sysroot is supported.
 
 1. Build SDL2 for the target architecture:
 
@@ -165,7 +161,7 @@ The build embeds `git describe --tags --always --dirty` in the executable. When 
 
 ## Command-line options
 
-Exactly one document path is required. PDF, EPUB, CBZ, and CBR files are supported. Options may be placed before or after the path:
+Exactly one document path is required. PDF, EPUB, TXT, CBZ, and CBR files are supported. Options may be placed before or after the path:
 
 | Option | Description |
 | --- | --- |
@@ -176,6 +172,8 @@ Exactly one document path is required. PDF, EPUB, CBZ, and CBR files are support
 | `-fullscreen` | Start fullscreen |
 | `-no-fullscreen` | Start windowed |
 | `-cache=<MB>` | MuPDF store size in MiB (1–1024; default: `32`) |
+| `-font=<name\|file>` | Reading font: `serif`, `sans-serif`, `monospace`, or a TTF/OTF file path; applies to EPUB and TXT |
+| `-list-fonts` | List built-in reading fonts and external-font syntax; does not require a document |
 | `-export=<file.png>` | Render one page to a PNG and exit. Needs no display; reading state and settings are untouched |
 | `-export-page=<N>` | Page to export, 1-based (default: `1`; requires `-export`) |
 | `-export-size=<W>x<H>` | Fit the page inside this box (default: `320x320`; 16–4096 per side; requires `-export`) |

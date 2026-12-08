@@ -32,6 +32,9 @@ typedef struct {
 	int page, level, is_open, has_children;
 } db_outline_item;
 void db_configure(size_t store_bytes, int aa_bits);
+/* Select a built-in reading family (serif, sans-serif, monospace) or a readable
+ * external font file. Must be called before the first document is opened. */
+int db_configure_font(const char *font);
 db_open_result db_open(const char *path, db_doc **out, char *message, size_t message_size);
 const char *db_error_message(db_doc *d);
 int db_page_has_warnings(db_doc *d, int page);

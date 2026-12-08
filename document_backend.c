@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
+#include <strings.h>
 #include <errno.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -84,25 +85,41 @@ int db_configure_font_dir(const char *directory)
 }
 void db_print_fonts(void)
 {
-    size_t i,j;
+    size_t i, j;
     puts("Built-in reading fonts:");
     puts("  serif       Charis SIL (SIL International)");
     puts("  sans-serif  Helvetica (Base-14; URW Nimbus Sans equivalent)");
     puts("  monospace   Courier (Base-14; URW Nimbus Mono PS equivalent)");
     puts("");
     puts("External font families:");
-    for(i=0;i<mugreen2_font_catalog_count();i++) {
-        const char *family=mugreen2_font_catalog_family(i); int seen=0;
-        for(j=0;j<i;j++) if(!strcasecmp(mugreen2_font_catalog_family(j),family)) { seen=1; break; }
-        if(!seen) printf("  %s\n",family);
+    for (i = 0; i < mugreen2_font_catalog_count(); i++) {
+        const char *family = mugreen2_font_catalog_family(i);
+        int seen = 0, styles[4] = {0,0,0,0};
+        for (j = 0; j < i; j++)
+            if (!strcasecmp(mugreen2_font_catalog_family(j), family)) { seen = 1; break; }
+        if (seen) continue;
+        for (j = 0; j < mugreen2_font_catalog_count(); j++) {
+            int bold, italic;
+            if (strcasecmp(mugreen2_font_catalog_family(j), family)) continue;
+            bold = mugreen2_font_catalog_weight(j) >= 600;
+            italic = mugreen2_font_catalog_italic(j);
+            styles[(bold ? 1 : 0) + (italic ? 2 : 0)] = 1;
+        }
+        printf("  %s\n    Styles:", family);
+        if (styles[0]) printf(" Regular");
+        if (styles[1]) printf("%sBold", styles[0] ? "," : " ");
+        if (styles[2]) printf("%sItalic", (styles[0] || styles[1]) ? "," : " ");
+        if (styles[3]) printf("%sBold Italic", (styles[0] || styles[1] || styles[2]) ? "," : " ");
+        putchar('\n');
     }
-    if(!mugreen2_font_catalog_count()) puts("  (none found)");
+    if (!mugreen2_font_catalog_count()) puts("  (none found)");
     puts("");
     puts("Select a built-in alias or family name with -font=<name>.");
     puts("A specific file can also be selected with -font=/path/to/font.ttf");
-    if(g_font_dir) printf("Font directory: %s\n",g_font_dir);
+    if (g_font_dir) printf("Font directory: %s\n", g_font_dir);
     else puts("Font directory: unavailable; built-in fonts remain available");
 }
+
 int db_configure_font(const char *font)
 {
     char *copy=NULL;
@@ -194,11 +211,13 @@ static void load_user_css(fz_context *ctx)
         else
         {
             size_t fi, cap=1024, used=0;
+            int found=0;
             font_css=malloc(cap);
             if(font_css) font_css[0]=0;
             for(fi=0;font_css && fi<mugreen2_font_catalog_count();fi++) {
                 const char *family=mugreen2_font_catalog_family(fi); char *face_uri; char rule[8192]; int nr;
                 if(strcasecmp(family,g_reading_font)) continue;
+                found=1;
                 face_uri=font_file_uri(mugreen2_font_catalog_path(fi)); if(!face_uri) continue;
                 nr=snprintf(rule,sizeof(rule),"@font-face { font-family: \"%s\"; src: url(\"%s\"); font-weight: %d; font-style: %s; }\n",
                     family,face_uri,mugreen2_font_catalog_weight(fi),mugreen2_font_catalog_italic(fi)?"italic":"normal");
@@ -207,7 +226,26 @@ static void load_user_css(fz_context *ctx)
                 if(used+(size_t)nr+96>cap) { size_t next=cap*2+(size_t)nr+96; char *grown=realloc(font_css,next); if(!grown){free(font_css);font_css=NULL;break;} font_css=grown;cap=next; }
                 memcpy(font_css+used,rule,(size_t)nr); used+=(size_t)nr; font_css[used]=0;
             }
-            if(font_css) { int nr=snprintf(font_css+used,cap-used,"* { font-family: \"%s\" !important; }\n",g_reading_font); if(nr<0 || (size_t)nr>=cap-used){free(font_css);font_css=NULL;} }
+            if (font_css && !found) {
+                uri = font_file_uri(g_reading_font);
+                if (uri) {
+                    char rule[8192];
+                    int nr = snprintf(rule, sizeof(rule),
+                        "@font-face { font-family: \"MuGreen2Selected\"; src: url(\"%s\"); font-weight: normal; font-style: normal; }\n"
+                        "* { font-family: \"MuGreen2Selected\" !important; }\n", uri);
+                    if (nr > 0 && (size_t)nr < sizeof(rule)) {
+                        if (used + (size_t)nr + 1 > cap) {
+                            char *grown = realloc(font_css, used + (size_t)nr + 1);
+                            if (grown) { font_css = grown; cap = used + (size_t)nr + 1; }
+                            else { free(font_css); font_css = NULL; }
+                        }
+                        if (font_css) { memcpy(font_css + used, rule, (size_t)nr + 1); used += (size_t)nr; }
+                    }
+                }
+            } else if (font_css) {
+                int nr = snprintf(font_css + used, cap - used, "* { font-family: \"%s\" !important; }\n", g_reading_font);
+                if (nr < 0 || (size_t)nr >= cap - used) { free(font_css); font_css = NULL; }
+            }
         }
 		if (!font_css)
 			fprintf(stderr, "MuGreen2: could not construct selected font stylesheet\n");

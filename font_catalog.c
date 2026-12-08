@@ -1,0 +1,151 @@
+/* MuGreen2 external reading-font catalogue. SPDX-License-Identifier: AGPL-3.0-only */
+#define _XOPEN_SOURCE 700
+#include <stdio.h>
+#include <stdlib.h>
+#include <stdint.h>
+#include <string.h>
+#include <strings.h>
+#include <dirent.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#include <limits.h>
+
+typedef struct { char *family, *path; int weight, italic; } FontFace;
+static FontFace *faces;
+static size_t count;
+
+static unsigned rd16(const unsigned char *p) { return ((unsigned)p[0] << 8) | p[1]; }
+static uint32_t rd32(const unsigned char *p) { return ((uint32_t)p[0]<<24)|((uint32_t)p[1]<<16)|((uint32_t)p[2]<<8)|p[3]; }
+
+static char *decode_utf16(const unsigned char *p, size_t n)
+{
+    char *s = malloc(n * 2 + 1);
+    size_t i = 0, o = 0;
+    if (!s) return NULL;
+    while (i + 1 < n) {
+        uint32_t c = rd16(p + i); i += 2;
+        if (c >= 0xD800 && c <= 0xDBFF && i + 1 < n) {
+            uint32_t lo = rd16(p + i);
+            if (lo >= 0xDC00 && lo <= 0xDFFF) { c = 0x10000 + ((c - 0xD800) << 10) + lo - 0xDC00; i += 2; }
+            else c = 0xFFFD;
+        } else if (c >= 0xDC00 && c <= 0xDFFF) c = 0xFFFD;
+        if (c < 0x80) s[o++] = (char)c;
+        else if (c < 0x800) { s[o++] = (char)(0xC0 | (c >> 6)); s[o++] = (char)(0x80 | (c & 63)); }
+        else if (c < 0x10000) { s[o++] = (char)(0xE0 | (c >> 12)); s[o++] = (char)(0x80 | ((c >> 6) & 63)); s[o++] = (char)(0x80 | (c & 63)); }
+        else { s[o++] = (char)(0xF0 | (c >> 18)); s[o++] = (char)(0x80 | ((c >> 12) & 63)); s[o++] = (char)(0x80 | ((c >> 6) & 63)); s[o++] = (char)(0x80 | (c & 63)); }
+    }
+    s[o] = 0;
+    return s;
+}
+
+static char *read_family(const char *path, int *weight, int *italic)
+{
+    FILE *fp = fopen(path, "rb");
+    unsigned char *b = NULL;
+    long len;
+    uint32_t name_off = 0, name_len = 0, os2_off = 0, os2_len = 0;
+    unsigned tables, i, records, strings;
+    char *family = NULL;
+    if (!fp) return NULL;
+    if (fseek(fp, 0, SEEK_END) || (len = ftell(fp)) < 12 || len > 64 * 1024 * 1024) { fclose(fp); return NULL; }
+    rewind(fp); b = malloc((size_t)len);
+    if (!b) { fclose(fp); return NULL; }
+    if (fread(b, 1, (size_t)len, fp) != (size_t)len) { free(b); fclose(fp); return NULL; }
+    fclose(fp);
+    tables = rd16(b + 4);
+    if (tables > 256 || 12u + tables * 16u > (uint32_t)len) goto done;
+    for (i = 0; i < tables; i++) {
+        const unsigned char *t = b + 12 + i * 16;
+        uint32_t off = rd32(t + 8), size = rd32(t + 12);
+        if (off > (uint32_t)len || size > (uint32_t)len - off) continue;
+        if (!memcmp(t, "name", 4)) { name_off = off; name_len = size; }
+        if (!memcmp(t, "OS/2", 4)) { os2_off = off; os2_len = size; }
+    }
+    if (!name_off || name_len < 6) goto done;
+    records = rd16(b + name_off + 2);
+    strings = name_off + rd16(b + name_off + 4);
+    if (records > 4096 || 6u + records * 12u > name_len || strings > (uint32_t)len) goto done;
+    for (i = 0; i < records; i++) {
+        const unsigned char *r = b + name_off + 6 + i * 12;
+        unsigned platform = rd16(r), lang = rd16(r + 4), id = rd16(r + 6);
+        unsigned size = rd16(r + 8), off = rd16(r + 10);
+        char *candidate = NULL;
+        if (id != 16 && id != 1) continue;
+        if (strings + off > (uint32_t)len || size > (uint32_t)len - (strings + off)) continue;
+        if (platform == 0 || platform == 3) candidate = decode_utf16(b + strings + off, size);
+        else if (platform == 1) {
+            size_t k; candidate = malloc(size + 1);
+            if (candidate) { for (k = 0; k < size; k++) candidate[k] = b[strings + off + k] >= 32 && b[strings + off + k] < 127 ? b[strings + off + k] : ' '; candidate[size] = 0; }
+        }
+        if (!candidate || !*candidate) { free(candidate); continue; }
+        if (id == 16 && (platform == 0 || platform == 3) && (lang == 0x0409 || lang == 0)) { free(family); family = candidate; break; }
+        if (!family) family = candidate; else free(candidate);
+    }
+    if (family) {
+        *weight = 400; *italic = 0;
+        if (os2_len >= 64) { unsigned w = rd16(b + os2_off + 4), fs = rd16(b + os2_off + 62); if (w >= 100 && w <= 900) *weight = (int)w; if (fs & 1) *italic = 1; }
+    }
+done:
+    free(b);
+    return family;
+}
+
+static int add_file(const char *path)
+{
+    int weight = 400, italic = 0;
+    char *family = read_family(path, &weight, &italic);
+    FontFace *next;
+    if (!family) return 0;
+    next = realloc(faces, (count + 1) * sizeof(*faces));
+    if (!next) { free(family); return -1; }
+    faces = next;
+    faces[count].family = family;
+    faces[count].path = strdup(path);
+    faces[count].weight = weight;
+    faces[count].italic = italic;
+    if (!faces[count].path) { free(family); return -1; }
+    count++;
+    return 0;
+}
+
+static int scan_directory(const char *dir, int depth)
+{
+    DIR *d;
+    struct dirent *entry;
+    if (depth > 8 || !(d = opendir(dir))) return 0;
+    while ((entry = readdir(d)) != NULL) {
+        char path[PATH_MAX];
+        struct stat st;
+        size_t n;
+        if (!strcmp(entry->d_name, ".") || !strcmp(entry->d_name, "..")) continue;
+        if (snprintf(path, sizeof(path), "%s/%s", dir, entry->d_name) >= (int)sizeof(path)) continue;
+        if (lstat(path, &st)) continue;
+        if (S_ISDIR(st.st_mode)) { if (scan_directory(path, depth + 1)) { closedir(d); return -1; } continue; }
+        if (!S_ISREG(st.st_mode) || access(path, R_OK)) continue;
+        n = strlen(entry->d_name);
+        if (n < 4 || (strcasecmp(entry->d_name + n - 4, ".ttf") && strcasecmp(entry->d_name + n - 4, ".otf"))) continue;
+        if (add_file(path)) { closedir(d); return -1; }
+    }
+    closedir(d);
+    return 0;
+}
+
+int mugreen2_font_catalog_scan(const char *directory)
+{
+    size_t i;
+    for (i = 0; i < count; i++) { free(faces[i].family); free(faces[i].path); }
+    free(faces); faces = NULL; count = 0;
+    return directory ? scan_directory(directory, 0) : 0;
+}
+size_t mugreen2_font_catalog_count(void) { return count; }
+const char *mugreen2_font_catalog_family(size_t i) { return i < count ? faces[i].family : NULL; }
+const char *mugreen2_font_catalog_path(size_t i) { return i < count ? faces[i].path : NULL; }
+int mugreen2_font_catalog_weight(size_t i) { return i < count ? faces[i].weight : 400; }
+int mugreen2_font_catalog_italic(size_t i) { return i < count ? faces[i].italic : 0; }
+int mugreen2_font_catalog_has_family(const char *name)
+{
+    size_t i;
+    if (!name) return 0;
+    for (i = 0; i < count; i++) if (!strcasecmp(name, faces[i].family)) return 1;
+    return 0;
+}

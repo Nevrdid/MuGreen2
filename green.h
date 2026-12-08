@@ -82,6 +82,7 @@ void Green_SaveDocumentState(Green_Document *doc);
 void Green_LoadSettings(Green_RTD *rtd);
 void Green_SaveSettings(Green_RTD *rtd);
 void Green_LogMessage(const char *message);
+const char *Green_GetDataDirectory(void);
 double Green_Fit(Green_Document *doc, int width, int height);
 double Green_FitLogical(Green_Document *doc, int width, int height);
 

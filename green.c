@@ -84,7 +84,7 @@ static int UsableDirectory( char *path )
 
 /* Resolve one writable, shared application data directory. All settings and
  * per-document state use this directory so launchers have one override. */
-static char *GetDataDirectory( void )
+const char *Green_GetDataDirectory( void )
 {
 	static char directory[PATH_MAX];
 	static bool resolved = false;
@@ -174,7 +174,7 @@ static const char *GetDocumentsDirectory( void )
 	if (resolved)
 		return directory[0] ? directory : NULL;
 	resolved = true;
-	base = GetDataDirectory();
+	base = Green_GetDataDirectory();
 	if (!base)
 		return NULL;
 	n = snprintf( directory, sizeof( directory ), "%s/documents", base );
@@ -595,7 +595,7 @@ void	Green_SaveAllLastPages( Green_RTD *rtd )
 void Green_LogMessage( const char *message )
 {
 	char path[PATH_MAX + 32];
-	const char *directory = GetDataDirectory();
+	const char *directory = Green_GetDataDirectory();
 	FILE *file;
 
 	if (!directory || !message || !*message
@@ -611,7 +611,7 @@ void Green_LogMessage( const char *message )
 static char *SettingsPath( void )
 {
 	static char path[PATH_MAX + 32];
-	const char *directory = GetDataDirectory();
+	const char *directory = Green_GetDataDirectory();
 
 	if (!directory || snprintf( path, sizeof( path ), "%s/settings", directory ) >= (int)sizeof( path ))
 		return NULL;

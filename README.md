@@ -173,7 +173,7 @@ Exactly one document path is required. PDF, EPUB, TXT, CBZ, and CBR files are su
 | `-no-fullscreen` | Start windowed |
 | `-cache=<MB>` | MuPDF store size in MiB (1–1024; default: `32`) |
 | `-font=<name\|file>` | Reading font: `serif` (Charis SIL), `sans-serif` (Helvetica / URW Nimbus Sans), `monospace` (Courier / URW Nimbus Mono PS), or a TTF/OTF file path; applies to EPUB and TXT |
-| `-list-fonts` | List built-in reading fonts and external-font syntax; does not require a document |
+| `-font-dir=<directory>` | Recursively scan this directory for external TTF/OTF fonts (overrides `MUGREEN2_FONT_DIR`) |\n| `-list-fonts` | List built-in fonts and discovered external families; does not require a document |
 | `-export=<file.png>` | Render one page to a PNG and exit. Needs no display; reading state and settings are untouched |
 | `-export-page=<N>` | Page to export, 1-based (default: `1`; requires `-export`) |
 | `-export-size=<W>x<H>` | Fit the page inside this box (default: `320x320`; 16–4096 per side; requires `-export`) |
@@ -226,7 +226,7 @@ All dependency build scripts verify pinned SHA-256 checksums before extracting t
 
 Global preferences (night mode, right-to-left reading, dual-page mode, spread orientation, cover-page offset, controller face-button layout, and controller rotation) are stored in `<datadir>/settings`. Controller rotation defaults to off. `-control-rotation` (or `-control-rotation=true`) enables it; `-control-rotation=false` disables it. A bare `-control-rotation` means `true`. A supplied value overrides the saved preference for that launch, and the effective value is saved on exit. Per-document reading state is stored in `<datadir>/documents/`.
 
-The data directory is selected in this order:
+The external font directory is selected in this order: `-font-dir=<directory>`, `MUGREEN2_FONT_DIR`, then `<data directory>/fonts/`. The default directory is created automatically. MuGreen2 scans it recursively for readable `.ttf` and `.otf` files and groups them by the family name stored in font metadata. Use the family name printed by `-list-fonts`; folder and file names are not used as family identifiers.\n\nThe data directory is selected in this order:
 
 1. `MUGREEN2_DATA_DIR`, when set (relative paths are resolved against the current working directory).
 2. `$XDG_DATA_HOME/mugreen2`, when `XDG_DATA_HOME` is an absolute path.

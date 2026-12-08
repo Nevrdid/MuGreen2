@@ -54,7 +54,7 @@ SDL2_LIBS ?= $(shell $(SDL2_CONFIG) --libs)
 CFLAGS := -O2 -Wall -DMUGREEN2_VERSION='"$(VERSION)"' $(ARCHFLAGS) -flto -ffunction-sections -fdata-sections -D_REENTRANT -I. -I$(MUPDF)/include -I$(LIBARCHIVE)/include $(SDL2_CFLAGS)
 LDFLAGS := $(ARCHFLAGS) -flto -Wl,--gc-sections -L$(MUPDF)/lib -L$(LIBARCHIVE)/lib $(SYSROOT_LIBDIR)
 LIBS := -lmupdf -lmupdf-third $(SDL2_LIBS) -larchive -lstdc++ -lm
-OBJS := main.o green.o sdl.o document_backend.o
+OBJS := main.o green.o sdl.o document_backend.o font_catalog.o
 
 all: mugreen2
 

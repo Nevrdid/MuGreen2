@@ -49,8 +49,9 @@ const char	*help_text =
 "    -fullscreen                 to startup in fullscreen mode\n"
 "    -no-fullscreen              to startup in window mode\n"
 "    -cache=<MB>                 MuPDF store size in MiB (default: 32)\n"
-"    -font=<name|file>           reading font: Charis SIL, Helvetica, Courier, or TTF/OTF path\n"
-"    -list-fonts                 list built-in reading fonts and external-font syntax\n"
+"    -font=<name|file>           reading font family, built-in alias, or TTF/OTF path\n"
+"    -font-dir=<directory>       external font library (default: <data directory>/fonts)\n"
+"    -list-fonts                 list built-in and discovered reading fonts\n"
 "    -export=<file.png>          render one page to a PNG and exit (no display needed)\n"
 "    -export-page=<N>            page to export, 1-based (default: 1)\n"
 "    -export-size=<W>x<H>        fit the page inside this box (default: 320x320)\n"
@@ -61,6 +62,7 @@ const char	*help_text =
 "Environment variables:\n"
 "    MUGREEN2_DATA_DIR           application settings and reading-state directory\n"
 "    MUGREEN2_USER_CSS           optional HTML/EPUB/TXT stylesheet (including @font-face rules)\n"
+"    MUGREEN2_FONT_DIR           external font library (overridden by -font-dir)\n"
 "\n"
 "Further help is available online:\n"
 "    https://github.com/Nevrdid/MuGreen2\n";
@@ -100,15 +102,7 @@ double	ReadFraction( char *str )
 	return res;
 }
 
-static void PrintFonts(void)
-{
-	puts( "Built-in reading fonts:" );
-	puts( "    serif       Charis SIL (SIL International) — regular, bold and italic" );
-	puts( "    sans-serif  Helvetica (Base-14; URW Nimbus Sans equivalent)" );
-	puts( "    monospace   Courier (Base-14; URW Nimbus Mono PS equivalent)" );
-	puts( "" );
-	puts( "External fonts: use -font=/path/to/font.ttf or -font=/path/to/font.otf" );
-}
+static void PrintFonts(void) { db_print_fonts(); }
 
 static int OpenExitCode( db_open_result result )
 {
@@ -194,7 +188,7 @@ int	main( int argc, char *argv[] )
 	char	*opt;
 	int i, err = 0, document_count = 0;
 	bool page_count_only = false, list_fonts = false;
-	const char *reading_font = NULL;
+	const char *reading_font = NULL, *font_dir = NULL;
 	size_t mupdf_store_bytes = 32u << 20;
 	char *document_file = NULL;
 	const char *export_path = NULL;
@@ -352,6 +346,11 @@ int	main( int argc, char *argv[] )
 			page_count_only = true;
 		else if (!strcmp( opt, "list-fonts" ))
 			list_fonts = true;
+		else if (!strncmp( opt, "font-dir=", 9 ))
+		{
+			opt += 9;
+			if (!*opt) err = -1; else font_dir = opt;
+		}
 		else if (!strncmp( opt, "font=", 5 ))
 		{
 			opt += 5;
@@ -410,6 +409,12 @@ int	main( int argc, char *argv[] )
 		}
 	}
 	
+	if (db_configure_font_dir(font_dir))
+	{
+		fprintf(stderr, "MuGreen2: cannot use font directory: %s\n", font_dir ? font_dir : getenv("MUGREEN2_FONT_DIR"));
+		return GREEN_EXIT_USAGE;
+	}
+
 	if (list_fonts)
 	{
 		PrintFonts();

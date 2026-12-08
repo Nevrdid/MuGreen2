@@ -15,6 +15,8 @@
 #include <unistd.h>
 #include <mupdf/fitz.h>
 #include "document_backend.h"
+#include "font_catalog.h"
+#include "green.h"
 
 /* fz_search_page() gained a hit_mark argument around 1.23. Override with -DDB_SEARCH_HAS_MARK=0/1 */
 #ifndef DB_SEARCH_HAS_MARK
@@ -48,37 +50,71 @@ static int   g_aa = 8;
 static uint8_t *g_scratch;	/* BGRA scratch for the RGB565 path */
 static size_t g_scratch_sz;
 static char *g_reading_font;
+static char *g_font_dir;
 
-static int is_builtin_reading_font(const char *font)
+static const char *builtin_css_family(const char *font)
 {
-	return font && (!strcmp(font, "serif") || !strcmp(font, "sans-serif")
-		|| !strcmp(font, "monospace"));
+    if (!font) return NULL;
+    if (!strcmp(font, "serif") || !strcasecmp(font, "Charis SIL")) return "serif";
+    if (!strcmp(font, "sans-serif") || !strcasecmp(font, "Helvetica")) return "sans-serif";
+    if (!strcmp(font, "monospace") || !strcasecmp(font, "Courier")) return "monospace";
+    return NULL;
 }
-
+int db_configure_font_dir(const char *directory)
+{
+    const char *chosen = directory, *env = getenv("MUGREEN2_FONT_DIR");
+    char fallback[4096]; struct stat st;
+    if (!chosen || !*chosen) {
+        if (env && *env) chosen = env;
+        else {
+            const char *data = Green_GetDataDirectory();
+            if (!data) { free(g_font_dir); g_font_dir=NULL; mugreen2_font_catalog_scan(NULL); return 0; }
+            if (snprintf(fallback,sizeof(fallback),"%s/fonts",data)>=(int)sizeof(fallback)) return -1;
+            chosen=fallback;
+            if (mkdir(chosen,0700) && errno!=EEXIST) {
+                fprintf(stderr,"MuGreen2: warning: cannot create default font directory '%s': %s\n",chosen,strerror(errno));
+                free(g_font_dir); g_font_dir=NULL; mugreen2_font_catalog_scan(NULL); return 0;
+            }
+        }
+    }
+    if (stat(chosen,&st) || !S_ISDIR(st.st_mode) || access(chosen,R_OK|X_OK)) return -1;
+    free(g_font_dir); g_font_dir=realpath(chosen,NULL);
+    if (!g_font_dir || mugreen2_font_catalog_scan(g_font_dir)) return -1;
+    return 0;
+}
+void db_print_fonts(void)
+{
+    size_t i,j;
+    puts("Built-in reading fonts:");
+    puts("  serif       Charis SIL (SIL International)");
+    puts("  sans-serif  Helvetica (Base-14; URW Nimbus Sans equivalent)");
+    puts("  monospace   Courier (Base-14; URW Nimbus Mono PS equivalent)");
+    puts("");
+    puts("External font families:");
+    for(i=0;i<mugreen2_font_catalog_count();i++) {
+        const char *family=mugreen2_font_catalog_family(i); int seen=0;
+        for(j=0;j<i;j++) if(!strcasecmp(mugreen2_font_catalog_family(j),family)) { seen=1; break; }
+        if(!seen) printf("  %s\n",family);
+    }
+    if(!mugreen2_font_catalog_count()) puts("  (none found)");
+    puts("");
+    puts("Select a built-in alias or family name with -font=<name>.");
+    puts("A specific file can also be selected with -font=/path/to/font.ttf");
+    if(g_font_dir) printf("Font directory: %s\n",g_font_dir);
+    else puts("Font directory: unavailable; built-in fonts remain available");
+}
 int db_configure_font(const char *font)
 {
-	char *copy = NULL;
-
-	if (font && *font)
-	{
-		if (is_builtin_reading_font(font))
-			copy = strdup(font);
-		else
-		{
-			struct stat st;
-			copy = realpath(font, NULL);
-			if (!copy || stat(copy, &st) || !S_ISREG(st.st_mode) || access(copy, R_OK))
-			{
-				free(copy);
-				return -1;
-			}
-		}
-		if (!copy)
-			return -1;
-	}
-	free(g_reading_font);
-	g_reading_font = copy;
-	return 0;
+    char *copy=NULL;
+    if(font && *font) {
+        if(builtin_css_family(font) || mugreen2_font_catalog_has_family(font)) copy=strdup(font);
+        else {
+            struct stat st; copy=realpath(font,NULL);
+            if(!copy || stat(copy,&st) || !S_ISREG(st.st_mode) || access(copy,R_OK)) { free(copy); return -1; }
+        }
+        if(!copy) return -1;
+    }
+    free(g_reading_font); g_reading_font=copy; return 0;
 }
 
 /* Convert an absolute filesystem path to a file URI suitable for CSS. */
@@ -147,28 +183,32 @@ static void load_user_css(fz_context *ctx)
 	}
 	if (g_reading_font)
 	{
-		if (is_builtin_reading_font(g_reading_font))
+		if (builtin_css_family(g_reading_font))
 		{
 			font_len = strlen(g_reading_font) + 64;
 			font_css = malloc(font_len);
 			if (font_css)
 				snprintf(font_css, font_len,
-					"\n* { font-family: \"%s\" !important; }\n", g_reading_font);
+					"\n* { font-family: \"%s\" !important; }\n", builtin_css_family(g_reading_font));
 		}
-		else
-		{
-			uri = font_file_uri(g_reading_font);
-			if (uri)
-			{
-				font_len = strlen(uri) + 256;
-				font_css = malloc(font_len);
-				if (font_css)
-					snprintf(font_css, font_len,
-						"\n@font-face { font-family: \"MuGreen2Selected\"; "
-						"src: url(\"%s\"); font-weight: normal; font-style: normal; }\n"
-						"* { font-family: \"MuGreen2Selected\" !important; }\n", uri);
-			}
-		}
+        else
+        {
+            size_t fi, cap=1024, used=0;
+            font_css=malloc(cap);
+            if(font_css) font_css[0]=0;
+            for(fi=0;font_css && fi<mugreen2_font_catalog_count();fi++) {
+                const char *family=mugreen2_font_catalog_family(fi); char *face_uri; char rule[8192]; int nr;
+                if(strcasecmp(family,g_reading_font)) continue;
+                face_uri=font_file_uri(mugreen2_font_catalog_path(fi)); if(!face_uri) continue;
+                nr=snprintf(rule,sizeof(rule),"@font-face { font-family: \"%s\"; src: url(\"%s\"); font-weight: %d; font-style: %s; }\n",
+                    family,face_uri,mugreen2_font_catalog_weight(fi),mugreen2_font_catalog_italic(fi)?"italic":"normal");
+                free(face_uri);
+                if(nr<=0 || (size_t)nr>=sizeof(rule)) continue;
+                if(used+(size_t)nr+96>cap) { size_t next=cap*2+(size_t)nr+96; char *grown=realloc(font_css,next); if(!grown){free(font_css);font_css=NULL;break;} font_css=grown;cap=next; }
+                memcpy(font_css+used,rule,(size_t)nr); used+=(size_t)nr; font_css[used]=0;
+            }
+            if(font_css) { int nr=snprintf(font_css+used,cap-used,"* { font-family: \"%s\" !important; }\n",g_reading_font); if(nr<0 || (size_t)nr>=cap-used){free(font_css);font_css=NULL;} }
+        }
 		if (!font_css)
 			fprintf(stderr, "MuGreen2: could not construct selected font stylesheet\n");
 	}

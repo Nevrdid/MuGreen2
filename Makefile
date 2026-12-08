@@ -26,7 +26,16 @@ MUPDF ?= mupdf/$(ARCH)
 LIBARCHIVE ?= libarchive/$(ARCH)
 PREFIX ?= /usr/local
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo unknown)
-SDL2_CONFIG ?= sdl2-config
+SDL2_PREFIX ?= sdl2/$(ARCH)
+ifeq ($(origin SDL2_CONFIG),undefined)
+ifneq ($(wildcard $(SDL2_PREFIX)/bin/sdl2-config),)
+SDL2_CONFIG := $(SDL2_PREFIX)/bin/sdl2-config
+else ifeq ($(ARCH),native)
+SDL2_CONFIG := sdl2-config
+else
+$(error SDL2 config not found at $(SDL2_PREFIX)/bin/sdl2-config; build it with ARCH=$(ARCH) ./build-sdl2.sh or set SDL2_CONFIG explicitly)
+endif
+endif
 
 CC := $(CROSS_COMPILE)gcc
 NOSTRIP ?= 0

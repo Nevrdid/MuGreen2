@@ -102,6 +102,7 @@ List all available built-in and discovered fonts with `mugreen2 -list-fonts`. Fo
 ```sh
 ./mugreen2 -font=serif /path/to/book.epub
 ./mugreen2 -font=sans-serif /path/to/book.txt
+./mugreen2 -font="Atkinson Hyperlegible" /path/to/book.epub
 ./mugreen2 -font=/mnt/SDCARD/Fonts/AtkinsonHyperlegible-Regular.ttf /path/to/book.epub
 ```
 

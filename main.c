@@ -411,7 +411,11 @@ int	main( int argc, char *argv[] )
 	
 	if (db_configure_font_dir(font_dir))
 	{
-		fprintf(stderr, "MuGreen2: cannot use font directory: %s\n", font_dir ? font_dir : getenv("MUGREEN2_FONT_DIR"));
+        {
+            const char *bad_dir = font_dir ? font_dir : getenv("MUGREEN2_FONT_DIR");
+            fprintf(stderr, "MuGreen2: cannot use font directory: %s\n",
+                bad_dir ? bad_dir : "<data directory>/fonts");
+        }
 		return GREEN_EXIT_USAGE;
 	}
 

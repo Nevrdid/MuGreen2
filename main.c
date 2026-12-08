@@ -1,4 +1,4 @@
-/* MuGreen2 - the PDF reader
+/* MuGreen2 - the document reader
  * Copyright (C) 2009 Florian Tobias Schandinat
  *
  * This program is free software: you can redistribute it and/or modify
@@ -34,7 +34,7 @@
 
 const char	*help_text =
 "Usage:\n"
-"    mugreen2 [<options>] <PDF file>\n"
+"    mugreen2 [<options>] <document file>\n"
 "\n"
 "The following options are available:\n"
 "    -fit=<mode>                 initial fit: none, width, height or page\n"
@@ -56,6 +56,10 @@ const char	*help_text =
 "    -help                       shows this help\n"
 "    -version                    displays version information\n"
 "\n"
+"Environment variables:\n"
+"    MUGREEN2_DATA_DIR           application settings and reading-state directory\n"
+"    MUGREEN2_USER_CSS           optional HTML/EPUB stylesheet (including @font-face rules)\n"
+"\n"
 "Further help is available online:\n"
 "    https://github.com/Nevrdid/MuGreen2\n";
 
@@ -68,7 +72,7 @@ void	PrintHelp()
 
 void	PrintVersion()
 {
-	printf( "MuGreen2 - the PDF reader\nversion: %s\nlicense: GNU AGPL-3.0-only\nproject: https://github.com/Nevrdid/MuGreen2\n", MUGREEN2_VERSION );
+	printf( "MuGreen2 - the document reader\nversion: %s\nlicense: GNU AGPL-3.0-only\nproject: https://github.com/Nevrdid/MuGreen2\n", MUGREEN2_VERSION );
 	return;
 }
 
@@ -94,79 +98,79 @@ double	ReadFraction( char *str )
 	return res;
 }
 
-static int OpenExitCode( pb_open_result result )
+static int OpenExitCode( db_open_result result )
 {
 	switch (result)
 	{
-		case PB_OPEN_NOT_FOUND: return GREEN_EXIT_FILE_NOT_FOUND;
-		case PB_OPEN_NOT_READABLE: return GREEN_EXIT_FILE_UNREADABLE;
-		case PB_OPEN_INVALID_DOCUMENT:
-		case PB_OPEN_NOT_REGULAR: return GREEN_EXIT_INVALID_DOCUMENT;
-		case PB_OPEN_PASSWORD_REQUIRED: return GREEN_EXIT_PASSWORD_REQUIRED;
-		case PB_OPEN_INVALID_ARGUMENT:
-		case PB_OPEN_NO_MEMORY:
-		case PB_OPEN_BACKEND_ERROR:
-		case PB_OPEN_IO_ERROR:
+		case DB_OPEN_NOT_FOUND: return GREEN_EXIT_FILE_NOT_FOUND;
+		case DB_OPEN_NOT_READABLE: return GREEN_EXIT_FILE_UNREADABLE;
+		case DB_OPEN_INVALID_DOCUMENT:
+		case DB_OPEN_NOT_REGULAR: return GREEN_EXIT_INVALID_DOCUMENT;
+		case DB_OPEN_PASSWORD_REQUIRED: return GREEN_EXIT_PASSWORD_REQUIRED;
+		case DB_OPEN_INVALID_ARGUMENT:
+		case DB_OPEN_NO_MEMORY:
+		case DB_OPEN_BACKEND_ERROR:
+		case DB_OPEN_IO_ERROR:
 		default: return GREEN_EXIT_OPEN_ERROR;
 	}
 }
 
 /* Headless: print the number of pages on stdout and exit. No SDL, settings,
  * or reading state are touched. */
-static int PrintPageCount( const char *pdf )
+static int PrintPageCount( const char *document )
 {
-	pb_doc *doc = NULL;
+	db_doc *doc = NULL;
 	char message[512], log_message[1024];
-	pb_open_result result = pb_open( pdf, &doc, message, sizeof( message ) );
+	db_open_result result = db_open( document, &doc, message, sizeof( message ) );
 
-	if (result != PB_OPEN_OK)
+	if (result != DB_OPEN_OK)
 	{
 		snprintf( log_message, sizeof( log_message ), "Cannot open '%s': %s",
-			pdf, message[0] ? message : "unknown error" );
+			document, message[0] ? message : "unknown error" );
 		Green_LogMessage( log_message );
 		fprintf( stderr, "MuGreen2: %s\n", log_message );
 		return OpenExitCode( result );
 	}
-	printf( "%d\n", pb_page_count( doc ) );
-	pb_close( doc );
+	printf( "%d\n", db_page_count( doc ) );
+	db_close( doc );
 	return 0;
 }
 
 /* Headless mode: render one page to an image file. No SDL, settings, or
  * reading state are touched. `page` is 1-based. */
-static int ExportImage( const char *pdf, const char *out, int page, int max_w, int max_h )
+static int ExportImage( const char *document, const char *out, int page, int max_w, int max_h )
 {
-	pb_doc *doc = NULL;
+	db_doc *doc = NULL;
 	char message[512], log_message[1024];
-	pb_open_result result = pb_open( pdf, &doc, message, sizeof( message ) );
+	db_open_result result = db_open( document, &doc, message, sizeof( message ) );
 	int rc;
 
-	if (result != PB_OPEN_OK)
+	if (result != DB_OPEN_OK)
 	{
 		snprintf( log_message, sizeof( log_message ), "Cannot open '%s': %s",
-			pdf, message[0] ? message : "unknown error" );
+			document, message[0] ? message : "unknown error" );
 		rc = OpenExitCode( result );
 	}
-	else if (page > pb_page_count( doc ))
+	else if (page > db_page_count( doc ))
 	{
 		snprintf( log_message, sizeof( log_message ), "'%s' has %d page(s); page %d was requested",
-			pdf, pb_page_count( doc ), page );
+			document, db_page_count( doc ), page );
 		rc = GREEN_EXIT_USAGE;
 	}
 	else
 	{
-		int r = pb_export_image( doc, page - 1, max_w, max_h, out );
-		if (r == PB_EXPORT_OK)
+		int r = db_export_image( doc, page - 1, max_w, max_h, out );
+		if (r == DB_EXPORT_OK)
 		{
-			pb_close( doc );
+			db_close( doc );
 			return 0;
 		}
 		snprintf( log_message, sizeof( log_message ), "Cannot export page %d of '%s' to '%s': %s",
-			page, pdf, out, pb_error_message( doc ) );
-		rc = r == PB_EXPORT_WRITE_FAILED ? GREEN_EXIT_EXPORT : GREEN_EXIT_RENDER;
+			page, document, out, db_error_message( doc ) );
+		rc = r == DB_EXPORT_WRITE_FAILED ? GREEN_EXIT_EXPORT : GREEN_EXIT_RENDER;
 	}
 	if (doc)
-		pb_close( doc );
+		db_close( doc );
 	Green_LogMessage( log_message );
 	fprintf( stderr, "MuGreen2: %s\n", log_message );
 	return rc;
@@ -176,10 +180,10 @@ int	main( int argc, char *argv[] )
 {
 	Green_RTD	rtd;
 	char	*opt;
-	int i, err = 0, pdf_count = 0;
+	int i, err = 0, document_count = 0;
 	bool page_count_only = false;
 	size_t mupdf_store_bytes = 32u << 20;
-	char *pdf_file = NULL;
+	char *document_file = NULL;
 	const char *export_path = NULL;
 	int export_page = 1, export_w = 320, export_h = 320;
 	bool export_opts_set = false, export_options_present = false;
@@ -385,13 +389,13 @@ int	main( int argc, char *argv[] )
 	for (i = 1; i < argc; i++)
 		if (argv[i][0] != '-')
 		{
-			pdf_file = argv[i];
-			pdf_count++;
+			document_file = argv[i];
+			document_count++;
 		}
 
-	if (pdf_count != 1)
+	if (document_count != 1)
 	{
-		fprintf( stderr, "MuGreen2: please provide exactly one PDF file.\n\n" );
+		fprintf( stderr, "MuGreen2: please provide exactly one document file.\n\n" );
 		PrintHelp();
 		return GREEN_EXIT_USAGE;
 	}
@@ -405,22 +409,22 @@ int	main( int argc, char *argv[] )
 		fprintf( stderr, "MuGreen2: -export-page and -export-size need -export=<file>.\n" );
 		return GREEN_EXIT_USAGE;
 	}
-	pb_configure( mupdf_store_bytes, -1 );
+	db_configure( mupdf_store_bytes, -1 );
 	if (page_count_only)
-		return PrintPageCount( pdf_file );
+		return PrintPageCount( document_file );
 	if (export_path)
-		return ExportImage( pdf_file, export_path, export_page, export_w, export_h );
+		return ExportImage( document_file, export_path, export_page, export_w, export_h );
 	{
 		char open_error[512];
-		pb_open_result result = Green_Open( &rtd, pdf_file, open_error, sizeof( open_error ) );
-		if (result != PB_OPEN_OK)
+		db_open_result result = Green_Open( &rtd, document_file, open_error, sizeof( open_error ) );
+		if (result != DB_OPEN_OK)
 		{
 			int exit_code;
 			exit_code = OpenExitCode( result );
 			{
 				char log_message[1024];
 				snprintf( log_message, sizeof( log_message ), "Cannot open '%s': %s",
-					pdf_file, open_error[0] ? open_error : "unknown error" );
+					document_file, open_error[0] ? open_error : "unknown error" );
 				Green_LogMessage( log_message );
 				fprintf( stderr, "MuGreen2: %s\n", log_message );
 			}

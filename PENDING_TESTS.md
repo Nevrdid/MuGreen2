@@ -51,7 +51,7 @@ A code review or commit is not a build/device test. Record failures only while t
 
 ### Headless page export
 
-- [ ] Build with the `-export` changes and verify `pb_export_image` links against `fz_save_pixmap_as_png`.
+- [ ] Build with the `-export` changes and verify `db_export_image` links against `fz_save_pixmap_as_png`.
 - [ ] Export a normal PDF: page 1 by default, `-export-page=N`, and `-export-size=WxH`; verify the output is a valid PNG, preserves aspect ratio, and fits within the requested box (allowing the documented one-pixel ceil rounding).
 - [ ] Run export with no display (no `DISPLAY`, no KMS access, over SSH); confirm SDL is not initialised and settings/state files are not modified.
 - [ ] Verify a page beyond the end exits with code 1; missing, unreadable, and password-protected PDFs exit with codes 2/3/5; a PDF with a broken target page exits with code 9.
@@ -88,3 +88,15 @@ A code review or commit is not a build/device test. Record failures only while t
 - [ ] If profiling still shows avoidable display-list rebuilds when alternating spread pages, assess a small multi-page display-list cache.
 - [ ] Profile page-turn latency with different MuPDF store sizes, especially in dual-page mode.
 
+
+
+## EPUB / reflowable documents
+
+- [ ] Build the EPUB branch natively and on the target toolchains; confirm the HTML/EPUB handlers and Charis SIL font are present.
+- [ ] On a large EPUB, save a position near the beginning, middle, and end; reopen at the same viewport and verify the restored location is accurate after the first viewport layout.
+- [ ] Repeat saved-position restoration with dual-page mode enabled, including both horizontal and vertical spread layouts; verify the restored position is not displaced by the temporary A4 pagination.
+- [ ] Open an EPUB with a table of contents, then rotate the reader and toggle dual-page mode and spread orientation; verify selecting TOC entries navigates to the current reflowed page numbers and the TOC remains open/closed as it was.
+- [ ] Verify TOC rebuilding after re-layout does not crash when the EPUB has no outline or an empty outline.
+- [ ] Time initial opening/layout of a large EPUB on the Cortex-A53 device; record document size, chapter/page count if known, viewport dimensions, and elapsed time. Compare the initial A4 pagination plus viewport layout cost.
+- [ ] Verify page-count reports the documented initial 595x842-point EPUB pagination count and that the in-reader count may differ with viewport size, rotation, or dual-page mode.
+- [ ] Check embedded EPUB fonts and a custom user CSS @font-face font on the target device.

@@ -1,4 +1,4 @@
-/* MuGreen2 - the PDF reader
+/* MuGreen2 - the document reader
  * Copyright (C) 2009 Florian Tobias Schandinat
  *
  * This program is free software: you can redistribute it and/or modify
@@ -224,29 +224,37 @@ static char *SkipSpace( char *p )
 	return p;
 }
 
-/* Parse the current document-state format strictly. Older formats are
- * intentionally not migrated during pre-production development. */
-static bool ParseDocumentState(char *line, int *page, double *scale,
-    int *x, int *y, int *rotation, int *fit)
+/* Parse supported document-state formats strictly, including the previous v3 format. */
+/* Parse version 3 (page + view state) and version 4 (page + saved
+ * page count + view state). Version 4 lets reflowable documents restore an
+ * approximate reading position when the viewport changes pagination. */
+static bool ParseDocumentState(char *line, bool has_page_count, int *page,
+    int *saved_page_count, double *scale, int *x, int *y, int *rotation, int *fit)
 {
     char *p = line, *end;
-    long values[5];
+    long page_value, count_value = 0, values[4];
     double d;
     int i;
 
     p = SkipSpace(p);
     errno = 0;
-    values[0] = strtol(p, &end, 10);
-    if (end == p || errno == ERANGE || values[0] < INT_MIN || values[0] > INT_MAX)
+    page_value = strtol(p, &end, 10);
+    if (end == p || errno == ERANGE || page_value < INT_MIN || page_value > INT_MAX)
         return false;
     p = SkipSpace(end);
+    if (has_page_count) {
+        errno = 0;
+        count_value = strtol(p, &end, 10);
+        if (end == p || errno == ERANGE || count_value < 1 || count_value > INT_MAX)
+            return false;
+        p = SkipSpace(end);
+    }
     errno = 0;
     d = strtod(p, &end);
     if (end == p || errno == ERANGE || !isfinite(d))
         return false;
     p = end;
-    /* values[0] already contains the page number; parse X, Y, rotation, and fit into 1..4. */
-    for (i = 1; i <= 4; i++) {
+    for (i = 0; i < 4; i++) {
         p = SkipSpace(p);
         errno = 0;
         values[i] = strtol(p, &end, 10);
@@ -258,12 +266,13 @@ static bool ParseDocumentState(char *line, int *page, double *scale,
     if (*p)
         return false;
 
-    *page = (int)values[0];
+    *page = (int)page_value;
+    *saved_page_count = (int)count_value;
     *scale = d;
-    *x = (int)values[1];
-    *y = (int)values[2];
-    *rotation = (int)values[3];
-    *fit = (int)values[4];
+    *x = (int)values[0];
+    *y = (int)values[1];
+    *rotation = (int)values[2];
+    *fit = (int)values[3];
     return true;
 }
 
@@ -271,7 +280,7 @@ static bool LoadDocumentState(Green_Document *doc)
 {
     char path[PATH_MAX + 64], saved_uri[8192], line[512];
     FILE *file;
-    int page, x, y, rotation, fit;
+    int page, saved_page_count, x, y, rotation, fit, version;
     double scale;
 
     if (!DocumentStatePath(doc->uri, path, sizeof(path)))
@@ -279,9 +288,19 @@ static bool LoadDocumentState(Green_Document *doc)
     file = fopen(path, "r");
     if (!file)
         return false;
-    if (!fgets(line, sizeof(line), file)
-        || strcmp(line, "MUGREEN2 3\n")
-        || !fgets(saved_uri, sizeof(saved_uri), file)) {
+    if (!fgets(line, sizeof(line), file)) {
+        fclose(file);
+        return false;
+    }
+    if (!strcmp(line, "MUGREEN2 4\n"))
+        version = 4;
+    else if (!strcmp(line, "MUGREEN2 3\n"))
+        version = 3;
+    else {
+        fclose(file);
+        return false;
+    }
+    if (!fgets(saved_uri, sizeof(saved_uri), file)) {
         fclose(file);
         return false;
     }
@@ -293,17 +312,34 @@ static bool LoadDocumentState(Green_Document *doc)
     saved_uri[strcspn(saved_uri, "\r\n")] = 0;
     if (strcmp(saved_uri, doc->uri) || !fgets(line, sizeof(line), file)
         || (!strchr(line, '\n') && !feof(file))
-        || !ParseDocumentState(line, &page, &scale, &x, &y, &rotation, &fit)
+        || !ParseDocumentState(line, version >= 4, &page, &saved_page_count,
+            &scale, &x, &y, &rotation, &fit)
         || fgetc(file) != EOF || ferror(file)) {
         fclose(file);
         return false;
     }
     fclose(file);
-    if (page < 1 || page > doc->page_count
+    if (page < 1 || (version == 3 && page > doc->page_count)
+        || (version >= 4 && page > saved_page_count)
         || scale <= 0 || rotation < 0 || rotation > 3
         || fit < NATURAL || fit > PAGE)
         return false;
 
+    if (version >= 4) {
+        /* Keep the raw saved progress for the first real viewport layout.
+         * The existing proportional mapping remains useful for fixed-layout
+         * documents and as a safe pre-layout fallback. */
+        doc->restore_progress = saved_page_count <= 1 ? 0.0
+            : (double)(page - 1) / (double)(saved_page_count - 1);
+        doc->has_restore_progress = true;
+        if (saved_page_count <= 1 || doc->page_count <= 1)
+            page = 1;
+        else
+            page = 1 + (int)(((long long)(page - 1) * (doc->page_count - 1)
+                + (saved_page_count - 1) / 2) / (saved_page_count - 1));
+        if (page > doc->page_count)
+            page = doc->page_count;
+    }
     doc->page_cur = page - 1;
     doc->finescale = ClampFineScale(scale);
     doc->xoffset = x < 0 ? 0 : x;
@@ -384,8 +420,8 @@ static void SaveDocumentState(Green_Document *doc)
         return;
     scale = ClampFineScale(doc->finescale);
     if (snprintf(content, sizeof(content),
-        "MUGREEN2 3\n%s\n%d %.6f %d %d %d %d\n",
-        doc->uri, doc->page_cur + 1, scale,
+        "MUGREEN2 4\n%s\n%d %d %.6f %d %d %d %d\n",
+        doc->uri, doc->page_cur + 1, doc->page_count, scale,
         doc->xoffset < 0 ? 0 : doc->xoffset,
         doc->yoffset < 0 ? 0 : doc->yoffset,
         ((doc->rotation % 4) + 4) % 4,
@@ -474,10 +510,10 @@ static char *FilenameToURI( const char *filename )
 	return uri;
 }
 
-pb_open_result Green_Open( Green_RTD *rtd, const char *filename, char *message, size_t message_size )
+db_open_result Green_Open( Green_RTD *rtd, const char *filename, char *message, size_t message_size )
 {
 	Green_Document	*doc;
-	pb_open_result result;
+	db_open_result result;
 
 	if (message && message_size)
 		message[0] = 0;
@@ -485,14 +521,14 @@ pb_open_result Green_Open( Green_RTD *rtd, const char *filename, char *message, 
 	{
 		if (message && message_size)
 			snprintf( message, message_size, "invalid document argument" );
-		return PB_OPEN_INVALID_ARGUMENT;
+		return DB_OPEN_INVALID_ARGUMENT;
 	}
 	doc = calloc( 1, sizeof( *doc ) );
 	if (!doc)
 	{
 		if (message && message_size)
 			snprintf( message, message_size, "out of memory allocating document" );
-		return PB_OPEN_NO_MEMORY;
+		return DB_OPEN_NO_MEMORY;
 	}
 	
 	doc->uri = FilenameToURI( filename );
@@ -502,18 +538,18 @@ pb_open_result Green_Open( Green_RTD *rtd, const char *filename, char *message, 
 		if (message && message_size)
 			snprintf( message, message_size, "could not resolve document path" );
 		free( doc );
-		return PB_OPEN_IO_ERROR;
+		return DB_OPEN_IO_ERROR;
 	}
 	
-	result = pb_open( doc->uri, &doc->doc, message, message_size );
-	if (result != PB_OPEN_OK)
+	result = db_open( doc->uri, &doc->doc, message, message_size );
+	if (result != DB_OPEN_OK)
 	{
 		free( doc->uri );
 		free( doc );
 		return result;
 	}
 	
-	doc->page_count = pb_page_count( doc->doc );
+	doc->page_count = db_page_count( doc->doc );
 	doc->page_cur = 0;
 	doc->xoffset = 0;
 	doc->yoffset = 0;
@@ -528,7 +564,7 @@ pb_open_result Green_Open( Green_RTD *rtd, const char *filename, char *message, 
 		doc->yoffset = 0;
 	}
 	rtd->doc = doc;
-	return PB_OPEN_OK;
+	return DB_OPEN_OK;
 }
 
 void	Green_Close( Green_RTD *rtd )
@@ -539,7 +575,7 @@ void	Green_Close( Green_RTD *rtd )
 		return;
 	doc = rtd->doc;
 	SaveDocumentState( doc );
-	pb_close( doc->doc );
+	db_close( doc->doc );
 	free( doc->uri );
 	free( doc );
 	rtd->doc = NULL;

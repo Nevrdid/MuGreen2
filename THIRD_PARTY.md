@@ -8,6 +8,13 @@
 - `build-mupdf.sh` downloads the 1.24.11 source release, verifies its pinned SHA-256 checksum, and builds static libraries.
 - The install location is controlled by `MUPDF_PREFIX` (default: `mupdf/<architecture>/`).
 
+## Charis SIL
+
+- Project: https://software.sil.org/charis/
+- Font license: SIL Open Font License, version 1.1 (OFL-1.1).
+- MuPDF 1.24.11 includes Charis SIL as its built-in default font for EPUB/HTML content unless the SIL fonts are disabled. MuGreen2 retains this font in its MuPDF build.
+- The OFL permits use, embedding, modification and redistribution subject to its conditions; retain the font copyright and license notice with redistributed font software. See the official Charis project at https://software.sil.org/charis/ and its developer licensing notes at https://software.sil.org/charis/developer/.
+
 ## SDL2
 
 - Project: https://www.libsdl.org/

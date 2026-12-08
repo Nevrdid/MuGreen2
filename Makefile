@@ -44,7 +44,7 @@ SDL2_LIBS ?= $(shell $(SDL2_CONFIG) --libs)
 CFLAGS := -O2 -Wall -DMUGREEN2_VERSION='"$(VERSION)"' $(ARCHFLAGS) -flto -ffunction-sections -fdata-sections -D_REENTRANT -I. -I$(MUPDF)/include $(SDL2_CFLAGS)
 LDFLAGS := $(ARCHFLAGS) -flto -Wl,--gc-sections -L$(MUPDF)/lib $(SYSROOT_LIBDIR)
 LIBS := -lmupdf -lmupdf-third $(SDL2_LIBS) -lm
-OBJS := main.o green.o sdl.o pdf_backend.o
+OBJS := main.o green.o sdl.o document_backend.o
 
 all: mugreen2
 
@@ -52,10 +52,10 @@ mugreen2: $(OBJS)
 	$(CC) $(SYSROOT_FLAG) $(LDFLAGS) $^ $(LIBS) -o $@
 	$(STRIP_CMD) $@
 
-main.o: main.c green.h pdf_backend.h
+main.o: main.c green.h document_backend.h
 	$(CC) $(SYSROOT_FLAG) $(CFLAGS) -c $< -o $@
 
-%.o: %.c green.h pdf_backend.h
+%.o: %.c green.h document_backend.h
 	$(CC) $(SYSROOT_FLAG) $(CFLAGS) -c $< -o $@
 
 install: mugreen2

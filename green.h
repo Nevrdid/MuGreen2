@@ -1,4 +1,4 @@
-/* MuGreen2 - the PDF reader
+/* MuGreen2 - the document reader
  * Copyright (C) 2009 Florian Tobias Schandinat
  *
  * This program is free software: you can redistribute it and/or modify
@@ -22,7 +22,7 @@
 #ifndef __GREEN_H__
 #define __GREEN_H__
 #include <stdbool.h>
-#include "pdf_backend.h"
+#include "document_backend.h"
 
 #define GREEN_FULLSCREEN 0x0001
 
@@ -43,12 +43,15 @@ typedef enum { NATURAL, WIDTH, HEIGHT, PAGE } Green_FitMethod;
 #define GREEN_EXIT_EXPORT 12
 typedef struct { unsigned char r, g, b, a; } Green_RGBA;
 typedef struct {
-	pb_doc *doc;
+	db_doc *doc;
 	char *uri;
 	int page_count, page_cur, xoffset, yoffset;
 	int rotation;
 	Green_FitMethod fit_method;
 	double finescale;
+	/* Version-4 saved progress, applied after the first viewport layout. */
+	double restore_progress;
+	bool has_restore_progress;
 } Green_Document;
 typedef struct {
 	unsigned short flags;
@@ -71,7 +74,7 @@ typedef struct {
 	int display_rotation;
 } Green_RTD;
 
-pb_open_result Green_Open(Green_RTD *rtd, const char *filename, char *message, size_t message_size);
+db_open_result Green_Open(Green_RTD *rtd, const char *filename, char *message, size_t message_size);
 int Green_SDL_Main(Green_RTD *rtd);
 void Green_Close(Green_RTD *rtd);
 void Green_SaveAllLastPages(Green_RTD *rtd);
@@ -86,7 +89,7 @@ inline static int Green_IsDocValid(Green_RTD *rtd) { return rtd && rtd->doc; }
 inline static void Green_PageSize(Green_Document *doc, int page, double *w, double *h)
 {
 	float fw = 1, fh = 1;
-	if (pb_page_size(doc->doc, page, &fw, &fh)) { fw = 612; fh = 792; }
+	if (db_page_size(doc->doc, page, &fw, &fh)) { fw = 612; fh = 792; }
 	*w = fw; *h = fh;
 }
 inline static int Green_GotoPage(Green_Document *doc, int page, bool set_offset)

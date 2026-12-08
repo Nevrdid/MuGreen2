@@ -1,4 +1,4 @@
-/* MuGreen2 - the PDF reader
+/* MuGreen2 - the document reader
  * Copyright (C) 2009 Florian Tobias Schandinat
  *
  * This program is free software: you can redistribute it and/or modify
@@ -482,7 +482,7 @@ static void	RebuildTOCFlat( void );
 
 static void	BuildTOC( Green_RTD *rtd )
 {
-	pb_outline_item	*items = NULL;
+	db_outline_item	*items = NULL;
 	TOCNode		**last = NULL;
 	int		n, i, maxlevel = 0;
 	
@@ -491,11 +491,11 @@ static void	BuildTOC( Green_RTD *rtd )
 	if (!Green_IsDocValid( rtd))
 		return;
 	
-	n = pb_outline_load( rtd->doc->doc, &items );
+	n = db_outline_load( rtd->doc->doc, &items );
 	g_toc = calloc( 1, sizeof( *g_toc ) );
 	if (!g_toc)
 	{
-		pb_outline_free( items, n );
+		db_outline_free( items, n );
 		return;
 	}
 	g_toc->page = -1;
@@ -506,7 +506,7 @@ static void	BuildTOC( Green_RTD *rtd )
 	last = calloc( (size_t)maxlevel + 1, sizeof( *last ) );
 	if (!last)
 	{
-		pb_outline_free( items, n );
+		db_outline_free( items, n );
 		return;
 	}
 	
@@ -536,7 +536,7 @@ static void	BuildTOC( Green_RTD *rtd )
 	}
 	
 	free( last );
-	pb_outline_free( items, n );
+	db_outline_free( items, n );
 	g_toc_sel = 0;
 	RebuildTOCFlat();
 	return;
@@ -983,7 +983,7 @@ static int ScrollLogicalPDFPage(Green_RTD *rtd, SDL_Surface *display, Uint8 butt
 		default: return 0;
 	}
 	scale = LogicalPDFPageScale(rtd, display);
-	if (pb_device_size(doc->doc, doc->page_cur, (float)scale,  &page_w, &page_h))
+	if (db_device_size(doc->doc, doc->page_cur, (float)scale,  &page_w, &page_h))
 		return 0;
 
 	/* Input directions are already in logical page coordinates. */
@@ -1025,7 +1025,7 @@ static int ScrollLogicalPDFPage(Green_RTD *rtd, SDL_Surface *display, Uint8 butt
 			scale = LogicalPDFPageScale(rtd, display);
 			doc->xoffset = 0;
 			doc->yoffset = 0;
-			if (!pb_device_size(doc->doc, doc->page_cur, (float)scale,
+			if (!db_device_size(doc->doc, doc->page_cur, (float)scale,
 				&page_w, &page_h) && enter_from_right
 				&& page_w > display->w)
 				doc->xoffset = page_w - display->w;
@@ -1062,8 +1062,8 @@ static int ZoomLogicalPDFPage(Green_RTD *rtd, SDL_Surface *display, double facto
 	old_scale = base_scale * doc->finescale;
 	new_scale = base_scale * new_fs;
 	if (old_scale <= 0.0 || new_scale <= 0.0
-		|| pb_device_size(doc->doc, doc->page_cur, (float)old_scale,  &old_page_w, &old_page_h)
-		|| pb_device_size(doc->doc, doc->page_cur, (float)new_scale,  &new_page_w, &new_page_h))
+		|| db_device_size(doc->doc, doc->page_cur, (float)old_scale,  &old_page_w, &old_page_h)
+		|| db_device_size(doc->doc, doc->page_cur, (float)new_scale,  &new_page_w, &new_page_h))
 		return 0;
 
 	old_page_x = old_page_w < display->w ? (display->w - old_page_w) / 2.0 : -old_x;
@@ -1090,7 +1090,7 @@ static int ZoomLogicalPDFPage(Green_RTD *rtd, SDL_Surface *display, double facto
 static void RenderPageWarning(SDL_Surface *display, Green_Document *doc,
 	int page, int x1, int y1, int x2)
 {
-	if (!pb_page_has_warnings(doc->doc, page))
+	if (!db_page_has_warnings(doc->doc, page))
 		return;
 	if (x2 - x1 >= 18)
 	{
@@ -1099,7 +1099,7 @@ static void RenderPageWarning(SDL_Surface *display, Green_Document *doc,
 		DrawString(display, marker.x + 3, marker.y + 1, "!",
 			SDL_MapRGB(display->format, 0x10, 0x10, 0x10));
 	}
-	if (pb_take_page_warning(doc->doc, page))
+	if (db_take_page_warning(doc->doc, page))
 	{
 		char message[256];
 		snprintf(message, sizeof(message),
@@ -1164,16 +1164,16 @@ static int GetLogicalSpreadMetrics(Green_RTD *rtd, SDL_Surface *display,
     /* Pairing is based on the unzoomed fit geometry, so zooming cannot make
      * pages unexpectedly join or split. Compare the stacked-axis dimensions
      * in rendered pixels, allowing small PDF-box rounding differences. */
-    if (pb_device_size(doc->doc, *lp, (float)base_scale, &check_lw, &check_lh)
-        || pb_device_size(doc->doc, *rp, (float)base_scale, &check_rw, &check_rh))
+    if (db_device_size(doc->doc, *lp, (float)base_scale, &check_lw, &check_lh)
+        || db_device_size(doc->doc, *rp, (float)base_scale, &check_rw, &check_rh))
         return 0;
     if ((!*vertical && abs(check_lh - check_rh) > LOGICAL_SPREAD_DIMENSION_TOLERANCE)
         || (*vertical && abs(check_lw - check_rw) > LOGICAL_SPREAD_DIMENSION_TOLERANCE))
         return 0;
 
     *scale = base_scale * doc->finescale;
-    if (pb_device_size(doc->doc, *lp, (float)*scale, lw, lh)
-        || pb_device_size(doc->doc, *rp, (float)*scale, rw, rh))
+    if (db_device_size(doc->doc, *lp, (float)*scale, lw, lh)
+        || db_device_size(doc->doc, *rp, (float)*scale, rw, rh))
         return 0;
     return 1;
 }
@@ -1204,7 +1204,7 @@ static int LogicalSpreadPageTurn(Green_RTD *rtd, SDL_Surface *display,
         int page_w, page_h;
         scale = LogicalPDFPageScale(rtd, display);
         doc->xoffset = doc->yoffset = 0;
-        if (!pb_device_size(doc->doc, doc->page_cur, (float)scale, &page_w, &page_h)
+        if (!db_device_size(doc->doc, doc->page_cur, (float)scale, &page_w, &page_h)
             && !rtd->right_to_left && page_w > display->w)
             doc->xoffset = page_w - display->w;
         return 1;
@@ -1352,8 +1352,8 @@ static int RenderLogicalPageRegion(Green_RTD *rtd, SDL_Surface *display,
 {
     (void)page_w;
     (void)page_h;
-    return pb_render(rtd->doc->doc, page, (float)scale, rtd->night,
-        local_x, local_y, width, height, PB_FMT_XRGB8888,
+    return db_render(rtd->doc->doc, page, (float)scale, rtd->night,
+        local_x, local_y, width, height, DB_FMT_XRGB8888,
         DstPixel(display, dst_x, dst_y), display->pitch);
 }
 
@@ -1373,7 +1373,7 @@ static void RenderLogicalSpreadPage(Green_RTD *rtd, SDL_Surface *display,
             RenderPageWarning(display, rtd->doc, page, x1, y1, x2);
             return;
         }
-        error = result == -2 ? SDL_GetError() : pb_error_message(rtd->doc->doc);
+        error = result == -2 ? SDL_GetError() : db_error_message(rtd->doc->doc);
     }
     if (error) {
         SDL_Rect failed = { x1, y1, x2 - x1, y2 - y1 };
@@ -1430,8 +1430,8 @@ static int RenderLogicalPDFPage(Green_RTD *rtd, SDL_Surface *display, int *faile
 	int page_w, page_h, page_x, page_y, x1, y1, x2, y2, offset_x, offset_y;
 	const char *error = NULL;
 	scale = LogicalPDFPageScale(rtd, display);
-	if (pb_device_size(doc->doc, doc->page_cur, (float)scale,  &page_w, &page_h))
-		error = pb_error_message(doc->doc);
+	if (db_device_size(doc->doc, doc->page_cur, (float)scale,  &page_w, &page_h))
+		error = db_error_message(doc->doc);
 	if (error)
 		goto render_error;
 
@@ -1458,7 +1458,7 @@ static int RenderLogicalPDFPage(Green_RTD *rtd, SDL_Surface *display, int *faile
         if (result == -2)
             error = SDL_GetError();
         else if (result != 0)
-            error = pb_error_message(doc->doc);
+            error = db_error_message(doc->doc);
     }
 	if (!error) {
 		g_rendered_content_this_frame = true;
@@ -1540,6 +1540,60 @@ static void RenderLogicalPageIndicator(SDL_Surface *display, Green_RTD *rtd,
 	DrawString(display, box.x + 8, box.y + 5, label, fg);
 }
 
+/* Reflowable formats such as EPUB must be paginated for the current
+ * logical display size. MuPDF dimensions and font size are expressed in points. */
+static int LayoutDocumentForViewport(Green_RTD *rtd, SDL_Surface *display)
+{
+	Green_Document *doc;
+	float layout_w, layout_h;
+	int page, count;
+
+	if (!Green_IsDocValid(rtd) || !display)
+		return 0;
+	doc = rtd->doc;
+	layout_w = display->w * 0.75f;
+	layout_h = display->h * 0.75f;
+	/* In a spread, each EPUB page must be laid out for its own slot. */
+	if (rtd->side_by_side) {
+		if (rtd->spread_vertical)
+			layout_h *= 0.5f;
+		else
+			layout_w *= 0.5f;
+	}
+	page = doc->page_cur;
+	count = db_layout(doc->doc, &page, layout_w, layout_h, 12.0f);
+	if (count < 0)
+	{
+		fprintf(stderr, "MuGreen2: document layout failed: %s\n",
+			db_error_message(doc->doc));
+		return -1;
+	}
+	if (count > 0)
+	{
+		/* Version-4 progress is mapped against the actual viewport pagination,
+		 * not the temporary A4 layout used while opening a reflowable document. */
+		if (doc->has_restore_progress) {
+			page = count > 1
+				? (int)(doc->restore_progress * (count - 1) + 0.5)
+				: 0;
+			doc->has_restore_progress = false;
+		}
+		doc->page_count = count;
+		doc->page_cur = page;
+		doc->xoffset = 0;
+		doc->yoffset = 0;
+
+		/* Reflowable destinations change page number after pagination changes.
+		 * Rebuild only an already-created TOC and preserve its visibility. */
+		if (g_toc) {
+			bool was = g_toc_active;
+			BuildTOC(rtd);
+			g_toc_active = was;
+		}
+	}
+	return 0;
+}
+
 static int	Render( Green_RTD *rtd, int *failed_page )
 {
 	Green_Document *doc;
@@ -1571,6 +1625,11 @@ static int	Render( Green_RTD *rtd, int *failed_page )
 			}
 			g_reader_rotation = rotation;
 			display = DrawSurface();
+			if (LayoutDocumentForViewport(rtd, display))
+			{
+				*failed_page = doc->page_cur;
+				return -1;
+			}
 		}
 		SDL_FillRect(display, NULL, SDL_MapRGB(display->format,
 			rtd->night ? 0x10 : rtd->c_background.r,
@@ -1638,7 +1697,7 @@ static void SetLogicalPageStart(Green_RTD *rtd, SDL_Surface *display)
 	int rotation = doc->rotation & 3;
 	scale = LogicalPDFPageScale(rtd, display);
 	doc->xoffset = doc->yoffset = 0;
-	if (pb_device_size(doc->doc, doc->page_cur, (float)scale, 
+	if (db_device_size(doc->doc, doc->page_cur, (float)scale, 
 		&page_w, &page_h))
 		return;
 	max_x = page_w > display->w ? page_w - display->w : 0;
@@ -1698,7 +1757,7 @@ static void SkipPages(Green_Document *doc, Green_RTD *rtd, int delta,
 		else
 		{
 			int page_w, page_h;
-			if (pb_device_size(doc->doc, doc->page_cur,
+			if (db_device_size(doc->doc, doc->page_cur,
 				(float)LogicalPDFPageScale(rtd, DrawSurface()), &page_w, &page_h))
 			{
 				*flags |= FLAG_RENDER;
@@ -1711,7 +1770,7 @@ static void SkipPages(Green_Document *doc, Green_RTD *rtd, int delta,
 	else
 	{
 		int page_w, page_h;
-		if (pb_device_size(doc->doc, doc->page_cur,
+		if (db_device_size(doc->doc, doc->page_cur,
 			(float)LogicalPDFPageScale(rtd, DrawSurface()),  &page_w, &page_h))
 		{
 			*flags |= FLAG_RENDER;
@@ -1983,6 +2042,8 @@ static void SelectChord(Green_RTD *rtd, Uint8 button, unsigned short *flags)
 				rtd->spread_vertical = !rtd->spread_vertical;
 				ShowActionMessage(rtd->spread_vertical ? "Vertical spread" : "Horizontal spread");
 				doc->xoffset = doc->yoffset = 0;
+				if (LayoutDocumentForViewport(rtd, display))
+					*flags |= FLAG_QUIT;
 				Green_SaveSettings(rtd);
 				*flags |= FLAG_RENDER;
 			}
@@ -2003,8 +2064,11 @@ static void SelectChord(Green_RTD *rtd, Uint8 button, unsigned short *flags)
 		case SDL_CONTROLLER_BUTTON_LEFTSHOULDER:
 			rtd->side_by_side = !rtd->side_by_side;
 			ShowActionMessage(rtd->side_by_side ? "Dual-page mode ON" : "Dual-page mode OFF");
-			if (doc)
+			if (doc) {
 				doc->xoffset = doc->yoffset = 0;
+				if (LayoutDocumentForViewport(rtd, display))
+					*flags |= FLAG_QUIT;
+			}
 			Green_SaveSettings(rtd);
 			*flags |= FLAG_RENDER;
 			break;
@@ -2109,6 +2173,17 @@ int	Green_SDL_Main( Green_RTD *rtd )
 			return GREEN_EXIT_DISPLAY;
 		}
 		display = DrawSurface();
+	}
+
+	if (LayoutDocumentForViewport(rtd, display))
+	{
+		fprintf(stderr, "MuGreen2: initial document layout failed\n");
+		if (controller) SDL_GameControllerClose(controller);
+		DestroyFramebuffer();
+		if (g_renderer) SDL_DestroyRenderer(g_renderer);
+		if (g_window) SDL_DestroyWindow(g_window);
+		SDL_Quit();
+		return GREEN_EXIT_RENDER;
 	}
 	
 	if (Green_IsDocValid( rtd))
@@ -2381,6 +2456,12 @@ int	Green_SDL_Main( Green_RTD *rtd )
 								break;
 							}
 							display = DrawSurface();
+							if (LayoutDocumentForViewport(rtd, display))
+							{
+								exit_status = GREEN_EXIT_RENDER;
+								flags |= FLAG_QUIT;
+								break;
+							}
 							
 						}
 						flags |= FLAG_RENDER;

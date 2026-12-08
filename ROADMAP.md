@@ -51,18 +51,18 @@ This file describes work that is still ahead. Completed features and implementat
 - Separate PDF-content invalidation from overlay-only invalidation. Page-indicator and action-message updates should redraw the UI and present the cached content framebuffer rather than rerasterising PDF pages.
 - Make the invalidation split testable: TOC and help hold-repeat ticks, page-indicator appearance and expiry, and action-message expiry must not trigger a PDF content render. Instrument or count content renders during these interactions when validating the change.
 - When the overlay is empty, skip the entire overlay path: do not clear its surface/texture, upload it, or issue the second `RenderCopyEx`. An upload-only skip still leaves avoidable per-frame work.
-- Avoid redundant full-frame memory passes. The background `SDL_FillRect` is overwritten by the white clear in `pb_render` wherever a page covers the viewport; fill only uncovered margins/background regions. Do not clear the overlay every frame when it has no visible content.
+- Avoid redundant full-frame memory passes. The background `SDL_FillRect` is overwritten by the white clear in `db_render` wherever a page covers the viewport; fill only uncovered margins/background regions. Do not clear the overlay every frame when it has no visible content.
 - Night mode currently adds a full-frame invert pass. Profile its cost and investigate integrating the effect into an existing render/composition pass or otherwise avoiding an additional full-frame memory traversal, without changing its visual result.
 - Prefer an accelerated SDL renderer when available, retain a reliable fallback, and compare accelerated/vsync and software/window-surface paths on target hardware. Log the selected renderer and make fallback behaviour explicit; software rendering may be substantially slower on constrained devices.
 - Avoid unnecessary framebuffer recreation. Compare the parity of reader rotation and display rotation when deciding whether dimensions actually change; a 0°→180° change does not require a differently sized framebuffer. Handle allocation failure without leaving a null framebuffer that later resize/render paths dereference; return the appropriate resize failure or retain the previous valid framebuffer.
-- Resolve TOC page destinations lazily to reduce the cost of opening large outlines. `pb_outline_load` currently resolves every item's page destination up front; retain the destination URI and resolve it when the user selects the entry.
+- Resolve TOC page destinations lazily to reduce the cost of opening large outlines. `db_outline_load` currently resolves every item's page destination up front; retain the destination URI and resolve it when the user selects the entry.
 - Consider a pre-rendered bitmap-font glyph atlas if overlay redraw profiling justifies it. This is lower priority while overlays are only redrawn on change, but a full TOC redraw can still issue many individual `SDL_FillRect` operations.
 
 - Profile page-turn latency with different MuPDF store sizes; evaluate a larger default for dual-page reading.
 
 ### Geometry and cache strategy
 
-- The per-page bounds cache is implemented: `pb_page_size()` and `pb_device_size()` go through `ensure_bounds()` only and no longer build or evict a display-list entry merely to answer geometry queries. Keep bounds caching distinct from display-list caching. Remaining work is target-device verification; see [PENDING_TESTS.md](PENDING_TESTS.md).
+- The per-page bounds cache is implemented: `db_page_size()` and `db_device_size()` go through `ensure_bounds()` only and no longer build or evict a display-list entry merely to answer geometry queries. Keep bounds caching distinct from display-list caching. Remaining work is target-device verification; see [PENDING_TESTS.md](PENDING_TESTS.md).
 - Prioritise a bounded multi-page display-list LRU cache. The current effectively one-page display-list cache can repeatedly rebuild a page when alternating between the two pages of a spread; the bounds cache removes geometry queries as a source of churn, making display-list reuse the next likely performance improvement. Size the LRU with handheld memory limits in mind and validate it with profiling on real spread workloads.
 - Compare performance against the last known-good build using the same PDF, spread layout, zoom level, and device settings.
 - Expose anti-aliasing as an `-aa=` option and verify its effect.
@@ -81,14 +81,15 @@ This file describes work that is still ahead. Completed features and implementat
 
 ### Formats and document preferences
 
-- Consider CBZ and image-document support; CBZ/image support is disabled in the current MuPDF build configuration and should have relatively small binary impact without extra fonts. EPUB can remain optional because of its font and binary-size implications.
+- Add CBZ/CBR comic-book archive support as a long-term format goal. CBZ should require enabling MuPDF's built-in comic-book handler (FZ_ENABLE_CBZ) and validating archive image ordering/rendering. CBR needs the same handler plus MuPDF's optional libarchive integration (archive=yes / HAVE_LIBARCHIVE); libarchive is a system dependency in MuPDF 1.24.11, so native, AArch64 and ARMHF builds must locate the correct target headers/libraries and the runtime deployment must provide a compatible libarchive shared library (or another deliberate packaging strategy). Keep both formats on the shared fixed-page document_backend; no separate comic rendering path is expected. Test malformed archives, missing/unsupported entries, natural page ordering, and large archives on the handheld.
 - Consider persisting dual-page mode and spread orientation per document rather than only globally.
 
 ### Reading tools and presentation
 
 - Improve night mode so photographs are not simply colour-inverted; investigate luminance-preserving alternatives and optional brightness, contrast, or sepia controls. Check the available MuPDF 1.24 APIs before committing to a backend-specific implementation.
-- Add controller-driven text search using the existing backend search support (`pb_search`), including a usable text-entry workflow and hit highlighting.
+- Add controller-driven text search using the existing backend search support (`db_search`), including a usable text-entry workflow and hit highlighting.
 - Add Unicode text rendering so non-ASCII TOC entries and labels display correctly. The current bitmap font is ASCII-oriented and substitutes unsupported characters; accented text is therefore degraded. Options include inexpensive transliteration in the UTF-8 drawing path, embedding a compact `stb_truetype` font, or using SDL_ttf, with binary-size implications considered for handheld targets.
+- Add a user-adjustable EPUB font size. The current MuPDF reflow layout uses a fixed 12 pt em; expose a controller-friendly size adjustment and persist the preference. Re-layout should preserve reading progress using the saved proportional position.
 
 ## Phase 6 — Maintenance and code quality
 

@@ -8,6 +8,14 @@
 - `build-mupdf.sh` downloads the 1.24.11 source release, verifies its pinned SHA-256 checksum, and builds static libraries.
 - The install location is controlled by `MUPDF_PREFIX` (default: `mupdf/<architecture>/`).
 
+## libarchive 3.8.11
+
+- Project: https://www.libarchive.org/
+- Source: https://github.com/libarchive/libarchive
+- License: BSD 2-Clause License.
+- `build-libarchive.sh` downloads the 3.8.11 source release and verifies its pinned SHA-256 checksum before extraction.
+- Libarchive is built as a static library for the selected target and installed under `libarchive/<architecture>/` by default. Unrelated archive utilities and optional compression/crypto dependencies are disabled; the RAR readers needed for CBR are part of libarchive itself. The application links the static library, so no libarchive shared object is required at runtime.
+
 ## Charis SIL
 
 - Project: https://software.sil.org/charis/

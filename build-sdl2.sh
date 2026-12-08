@@ -32,7 +32,14 @@ case "$ARCH" in
  *) echo "Unsupported ARCH=$ARCH (choose aarch64, armhf, or native)." >&2; exit 1 ;;
 esac
 
-CC_BASE="${CROSS_COMPILE:-}gcc"
+resolve_tool() {
+ TOOL_PATH=$(command -v "$1") || {
+  echo "Required tool not found: $1" >&2
+  exit 1
+ }
+ printf '%s\n' "$TOOL_PATH"
+}
+CC_BASE=$(resolve_tool "${CROSS_COMPILE:-}gcc")
 if [ "${SYSROOT+x}" != x ]; then
  SYSROOT=$("$CC_BASE" -print-sysroot 2>/dev/null || true)
  if [ "$SYSROOT" = "/" ]; then SYSROOT=; fi
@@ -51,10 +58,10 @@ esac
 SYSROOT_FLAG=
 if [ -n "$SYSROOT" ]; then SYSROOT_FLAG="--sysroot=$SYSROOT"; fi
 CC="$CC_BASE $SYSROOT_FLAG"
-CXX="${CROSS_COMPILE:-}g++ $SYSROOT_FLAG"
-AR="${CROSS_COMPILE:-}ar"
-RANLIB="${CROSS_COMPILE:-}ranlib"
-STRIP="${CROSS_COMPILE:-}strip"
+CXX="$(resolve_tool "${CROSS_COMPILE:-}g++") $SYSROOT_FLAG"
+AR=$(resolve_tool "${CROSS_COMPILE:-}ar")
+RANLIB=$(resolve_tool "${CROSS_COMPILE:-}ranlib")
+STRIP=$(resolve_tool "${CROSS_COMPILE:-}strip")
 HOST=$("$CC_BASE" -dumpmachine)
 BUILD=$(gcc -dumpmachine)
 

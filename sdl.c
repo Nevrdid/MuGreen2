@@ -25,8 +25,22 @@
 #include <stdio.h>
 #include <string.h>
 #include <math.h>
-#include <SDL.h>
-#include <SDL_gamecontroller.h>
+/* SDL2 installations differ on whether the SDL2 directory itself is
+ * part of the include path. Support both layouts without source changes. */
+#if defined(__has_include)
+# if __has_include(<SDL.h>)
+#  include <SDL.h>
+#  include <SDL_gamecontroller.h>
+# elif __has_include(<SDL2/SDL.h>)
+#  include <SDL2/SDL.h>
+#  include <SDL2/SDL_gamecontroller.h>
+# else
+#  error "SDL2 headers not found; check SDL2_CONFIG --cflags"
+# endif
+#else
+# include <SDL.h>
+# include <SDL_gamecontroller.h>
+#endif
 #include "green.h"
 
 #ifndef MUGREEN2_VERSION

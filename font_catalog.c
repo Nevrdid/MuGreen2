@@ -9,6 +9,9 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include <limits.h>
+#ifndef PATH_MAX
+#define PATH_MAX 4096
+#endif
 
 typedef struct { char *family, *path; int weight, italic; } FontFace;
 static FontFace *faces;

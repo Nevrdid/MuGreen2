@@ -63,6 +63,8 @@ mugreen2: $(OBJS)
 	$(STRIP_CMD) $@
 
 main.o: main.c green.h document_backend.h
+
+font_catalog.o: font_catalog.c font_catalog.h
 	$(CC) $(SYSROOT_FLAG) $(CFLAGS) -c $< -o $@
 
 %.o: %.c green.h document_backend.h

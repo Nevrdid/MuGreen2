@@ -81,7 +81,7 @@ This file describes work that is still ahead. Completed features and implementat
 
 ### Formats and document preferences
 
-- Add CBZ/CBR comic-book archive support as a long-term format goal. CBZ should require enabling MuPDF's built-in comic-book handler (FZ_ENABLE_CBZ) and validating archive image ordering/rendering. CBR needs the same handler plus MuPDF's optional libarchive integration (archive=yes / HAVE_LIBARCHIVE); libarchive is a system dependency in MuPDF 1.24.11, so native, AArch64 and ARMHF builds must locate the correct target headers/libraries and the runtime deployment must provide a compatible libarchive shared library (or another deliberate packaging strategy). Keep both formats on the shared fixed-page document_backend; no separate comic rendering path is expected. Test malformed archives, missing/unsupported entries, natural page ordering, and large archives on the handheld.
+- Add CBR/RAR comic-book archive support. MuPDF 1.24.11 needs its optional libarchive integration (`archive=yes` / `HAVE_LIBARCHIVE`) in addition to the comic-book handler; libarchive is a system dependency, so native, AArch64 and ARMHF builds must locate the correct target headers/libraries and runtime deployment must provide a compatible libarchive shared library (or another deliberate packaging strategy). Reuse the shared fixed-page `document_backend`; no separate comic rendering path is expected. Test malformed archives, missing/unsupported entries, natural page ordering, and large archives on the handheld.
 - Consider persisting dual-page mode and spread orientation per document rather than only globally.
 
 ### Reading tools and presentation

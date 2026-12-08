@@ -1,13 +1,13 @@
 # MuGreen2
 
-A lightweight, controller-driven document reader based on the Green reader, using **MuPDF** for PDF and EPUB rendering and **SDL2** for display and game-controller input through SDL's GameController API.
+A lightweight, controller-driven document reader based on the Green reader, using **MuPDF** for PDF, EPUB, and CBZ rendering and **SDL2** for display and game-controller input through SDL's GameController API.
 
 This is a single-document reader for Linux devices. The build supports AArch64, 32-bit ARM hard-float, and native host targets.
 
 ## Features
 
-- Opens one PDF document per invocation.
-- MuPDF-backed PDF and EPUB rendering.
+- Opens one document per invocation (PDF, EPUB, or CBZ).
+- MuPDF-backed PDF, EPUB, and CBZ rendering.
 - SDL2 display and controller input.
 - Document table of contents (when present in the PDF).
 - Controller-oriented navigation, zoom, rotation, dual-page view, and night mode.
@@ -85,7 +85,7 @@ MuGreen2 is a focused adaptation of Florian Tobias Schandinat's [Green](https://
 ### What this means in practice
 
 - MuPDF replaces libpoppler as the PDF parsing and rendering engine.
-- The reader is deliberately single-document: launch `mugreen2` again for another document rather than switching between several open documents. PDF and EPUB documents are supported. EPUB files use MuPDF's reflowable HTML layout and the reader's existing page navigation, rotation, night mode, and dual-page presentation.
+- The reader is deliberately single-document: launch `mugreen2` again for another document rather than switching between several open documents. PDF, EPUB, and CBZ documents are supported. EPUB files use MuPDF's reflowable HTML layout; CBZ archives expose their images as ordinary fixed-layout pages. All three formats use the reader's existing page navigation, rotation, night mode, and dual-page presentation.
 - Input is handled through SDL2's GameController API. MuGreen2 currently uses a controller-first interface; keyboard navigation is not implemented.
 - The document outline is exposed as an on-screen, navigable table of contents when the document provides one.
 - The view can be rotated, shown in dual-page mode, and switched to night mode. In dual-page mode, both pages form one continuous spread for scrolling and zooming; zoom is anchored at the current viewport centre. Horizontal stacking is the default and remains horizontal from the user's viewing orientation at all reader rotations; hold Select and press D-pad Up to toggle vertical stacking. Select+B remains the night-mode shortcut. Per-document position and view settings are restored on a later launch.
@@ -95,7 +95,7 @@ The original Green-derived files retain Florian Tobias Schandinat's copyright an
 
 ## Build
 
-The build scripts support `ARCH=aarch64`, `ARCH=armhf`, and `ARCH=native`. The bundled MuPDF build enables HTML and EPUB support. MuPDF's built-in Charis SIL font is retained for HTML/EPUB text, alongside the Base-14 fonts. Fonts embedded in EPUB publications are handled by MuPDF. Additional fonts can be supplied with a user stylesheet: set `MUGREEN2_USER_CSS` to a CSS file containing `@font-face` rules, and reference font files with absolute `file://` URLs.
+The build scripts support `ARCH=aarch64`, `ARCH=armhf`, and `ARCH=native`. The bundled MuPDF build enables CBZ, HTML, and EPUB support. CBZ uses MuPDF's built-in comic-book handler and does not add a separate runtime dependency. MuPDF's built-in Charis SIL font is retained for HTML/EPUB text, alongside the Base-14 fonts. Fonts embedded in EPUB publications are handled by MuPDF. Additional fonts can be supplied with a user stylesheet: set `MUGREEN2_USER_CSS` to a CSS file containing `@font-face` rules, and reference font files with absolute `file://` URLs.
 
 For example, a custom stylesheet can register a font and make it the preferred EPUB face:
 
@@ -150,14 +150,14 @@ Launch MuGreen2 with `MUGREEN2_USER_CSS=/path/to/reader.css`. The stylesheet is 
 5. Run it with one document:
 
    ```sh
-   ./mugreen2 /path/to/book.epub
+   ./mugreen2 /path/to/book.cbz
    ```
 
 The build embeds `git describe --tags --always --dirty` in the executable. When building from a source archive without Git metadata, the version is reported as `unknown`; override it with `make VERSION=...`.
 
 ## Command-line options
 
-Exactly one document path is required. PDF and EPUB files are supported. Options may be placed before or after the path:
+Exactly one document path is required. PDF, EPUB, and CBZ files are supported. Options may be placed before or after the path:
 
 | Option | Description |
 | --- | --- |

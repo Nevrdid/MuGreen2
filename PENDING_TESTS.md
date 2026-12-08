@@ -90,6 +90,24 @@ A code review or commit is not a build/device test. Record failures only while t
 
 
 
+## CBZ / comic-book archives
+
+- [ ] Build MuPDF with the CBZ handler enabled for native, AArch64, and ARMHF; verify the application opens a valid `.cbz` archive without an additional runtime library.
+- [ ] Open CBZ archives containing JPEG, PNG, and mixed image entries; verify every page renders and archive order is natural and consistent.
+- [ ] Verify page count, page navigation, export, saved reading position, rotation, night mode, and single-/dual-page presentation with CBZ documents.
+- [ ] Test archives with directories, non-image entries, unsupported image formats, unusual filenames, and filenames containing spaces or non-ASCII characters.
+- [ ] Test empty, corrupt, truncated, and malformed CBZ archives; verify clean document-open failure without a crash.
+- [ ] Test a large CBZ archive on the Cortex-A53 device; record archive size, image count, first-open latency, page-turn latency, and peak memory if measurable.
+
+## CBR / RAR comic-book archives
+
+- [ ] Build static libarchive, MuPDF with `archive=yes`, and MuGreen2 for native, AArch64, and ARMHF; verify the final executable has no `libarchive.so` runtime dependency.
+- [ ] Open representative RAR4 and RAR5 `.cbr` files, including stored and compressed image entries; verify all pages render and archive ordering is natural and consistent.
+- [ ] Verify CBR page count, navigation, export, saved reading position, rotation, night mode, and single-/dual-page presentation.
+- [ ] Test non-image entries, directories, unusual filenames, spaces, non-ASCII names, missing entries, and unsupported compression methods.
+- [ ] Test empty, corrupt, truncated, malformed, encrypted, and password-protected RAR archives; verify clean failure without a crash or hang.
+- [ ] Test a large CBR archive on the Cortex-A53 device; record archive size, image count, first-open latency, page-turn latency, and peak memory if measurable.
+
 ## EPUB / reflowable documents
 
 - [ ] Build the EPUB branch natively and on the target toolchains; confirm the HTML/EPUB handlers and Charis SIL font are present.

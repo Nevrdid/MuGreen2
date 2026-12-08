@@ -1,13 +1,13 @@
 # MuGreen2
 
-A lightweight, controller-driven document reader based on the Green reader, using **MuPDF** for PDF and EPUB rendering and **SDL2** for display and game-controller input through SDL's GameController API.
+A lightweight, controller-driven document reader based on the Green reader, using **MuPDF** for PDF, EPUB, CBZ, and CBR rendering and **SDL2** for display and game-controller input through SDL's GameController API.
 
 This is a single-document reader for Linux devices. The build supports AArch64, 32-bit ARM hard-float, and native host targets.
 
 ## Features
 
-- Opens one PDF document per invocation.
-- MuPDF-backed PDF and EPUB rendering.
+- Opens one document per invocation (PDF, EPUB, CBZ, or CBR).
+- MuPDF-backed PDF, EPUB, CBZ, and CBR rendering.
 - SDL2 display and controller input.
 - Document table of contents (when present in the PDF).
 - Controller-oriented navigation, zoom, rotation, dual-page view, and night mode.
@@ -85,7 +85,7 @@ MuGreen2 is a focused adaptation of Florian Tobias Schandinat's [Green](https://
 ### What this means in practice
 
 - MuPDF replaces libpoppler as the PDF parsing and rendering engine.
-- The reader is deliberately single-document: launch `mugreen2` again for another document rather than switching between several open documents. PDF and EPUB documents are supported. EPUB files use MuPDF's reflowable HTML layout and the reader's existing page navigation, rotation, night mode, and dual-page presentation.
+- The reader is deliberately single-document: launch `mugreen2` again for another document rather than switching between several open documents. PDF, EPUB, CBZ, and CBR documents are supported. EPUB files use MuPDF's reflowable HTML layout; CBZ and CBR archives expose their images as ordinary fixed-layout pages. CBR uses MuPDF's comic-book handler with libarchive as its RAR archive reader. All four formats use the reader's existing page navigation, rotation, night mode, and dual-page presentation.
 - Input is handled through SDL2's GameController API. MuGreen2 currently uses a controller-first interface; keyboard navigation is not implemented.
 - The document outline is exposed as an on-screen, navigable table of contents when the document provides one.
 - The view can be rotated, shown in dual-page mode, and switched to night mode. In dual-page mode, both pages form one continuous spread for scrolling and zooming; zoom is anchored at the current viewport centre. Horizontal stacking is the default and remains horizontal from the user's viewing orientation at all reader rotations; hold Select and press D-pad Up to toggle vertical stacking. Select+B remains the night-mode shortcut. Per-document position and view settings are restored on a later launch.
@@ -95,7 +95,7 @@ The original Green-derived files retain Florian Tobias Schandinat's copyright an
 
 ## Build
 
-The build scripts support `ARCH=aarch64`, `ARCH=armhf`, and `ARCH=native`. The bundled MuPDF build enables HTML and EPUB support. MuPDF's built-in Charis SIL font is retained for HTML/EPUB text, alongside the Base-14 fonts. Fonts embedded in EPUB publications are handled by MuPDF. Additional fonts can be supplied with a user stylesheet: set `MUGREEN2_USER_CSS` to a CSS file containing `@font-face` rules, and reference font files with absolute `file://` URLs.
+The build scripts support `ARCH=aarch64`, `ARCH=armhf`, and `ARCH=native`. The bundled MuPDF build enables CBZ, CBR, HTML, and EPUB support. CBZ uses MuPDF's built-in comic-book handler; CBR uses the same handler with libarchive. Libarchive is built as a static library for the selected target and linked into MuGreen2, so CBR support adds no separate runtime library dependency. MuPDF's built-in Charis SIL font is retained for HTML/EPUB text, alongside the Base-14 fonts. Fonts embedded in EPUB publications are handled by MuPDF. Additional fonts can be supplied with a user stylesheet: set `MUGREEN2_USER_CSS` to a CSS file containing `@font-face` rules, and reference font files with absolute `file://` URLs.
 
 For example, a custom stylesheet can register a font and make it the preferred EPUB face:
 
@@ -119,27 +119,35 @@ Launch MuGreen2 with `MUGREEN2_USER_CSS=/path/to/reader.css`. The stylesheet is 
 
    SDL2 is built as a shared library and installed under `sdl2/aarch64/`, `sdl2/armhf/`, or `sdl2/native/`, keeping each architecture separate. The Makefile uses `sdl2-config --libs` and dynamically links against `libSDL2-2.0.so.0`. The target must provide a compatible SDL2 runtime library. For a native build, use `ARCH=native ./build-sdl2.sh`; this explicitly ignores an inherited `CROSS_COMPILE`. The script builds from the SDL2 2.30.8 release by default; set `SDL2_VER` to select another release. The default release has a pinned SHA-256; other versions require an explicit `SDL2_SHA256`. Cross-builds fail if KMSDRM, EGL or GLES2 support is not detected.
 
-2. Build the trimmed static MuPDF libraries:
+2. Build static libarchive for CBR/RAR support:
+
+   ```sh
+   ARCH=aarch64 ./build-libarchive.sh
+   ```
+
+   The script builds libarchive 3.8.11 with the selected target compiler and installs `libarchive.a` and its headers under `libarchive/aarch64/`, `libarchive/armhf/`, or `libarchive/native/`. The build disables unrelated archive utilities and optional compression/crypto dependencies; RAR decoding is provided by libarchive itself. The resulting library is linked statically, so it does not need to be deployed separately. CMake 3.17 or newer is required. Set `LIBARCHIVE_PREFIX` to override the install location.
+
+3. Build the trimmed static MuPDF libraries:
 
    ```sh
    ARCH=aarch64 ./build-mupdf.sh
    ```
 
-   For 32-bit hard-float ARM, use `ARCH=armhf` with a suitable hard-float compiler prefix, such as `arm-linux-gnueabihf-`. The script selects an ARMHF compiler prefix by default for this target. For a native build, run `ARCH=native ./build-mupdf.sh`; it uses the host compiler without a sysroot.
+   For 32-bit hard-float ARM, use `ARCH=armhf` with a suitable hard-float compiler prefix, such as `arm-linux-gnueabihf-`. The script selects an ARMHF compiler prefix by default for this target. For a native build, run `ARCH=native ./build-mupdf.sh`; it uses the host compiler without a sysroot. Build libarchive first for the same architecture: `build-mupdf.sh` enables MuPDF's `archive=yes` integration and explicitly supplies the matching target headers and static library.
 
    By default, the installed headers and libraries are kept separately in `mupdf/aarch64/`, `mupdf/armhf/`, and `mupdf/native/`. Building one architecture therefore won't overwrite another architecture's installed Mudocument files. Set `MUPDF_PREFIX` to override the MuPDF install location. `PREFIX` is reserved for the application install target in the Makefile.
 
-3. Build MuGreen2 against the matching MuPDF and SDL2 development files:
+4. Build MuGreen2 against the matching MuPDF, libarchive, and SDL2 development files:
 
    ```sh
-   make ARCH=aarch64 MUPDF=mupdf/aarch64 SDL2_CONFIG="$PWD/sdl2/aarch64/bin/sdl2-config"
+   make ARCH=aarch64 MUPDF=mupdf/aarch64 LIBARCHIVE=libarchive/aarch64 SDL2_CONFIG="$PWD/sdl2/aarch64/bin/sdl2-config"
    ```
 
-   For native builds, use `make ARCH=native MUPDF=mupdf/native SDL2_CONFIG="$PWD/sdl2/native/bin/sdl2-config"`. The Makefile forces the host compiler for `ARCH=native`. Keep `ARCH`, `CROSS_COMPILE`, and `SYSROOT` consistent between cross-builds. The compiler's reported sysroot is used automatically unless `SYSROOT` is explicitly set. The Makefile selects `mupdf/$(ARCH)` automatically; you can override this with `MUPDF=/path/to/mupdf`.
+   For native builds, use `make ARCH=native MUPDF=mupdf/native LIBARCHIVE=libarchive/native SDL2_CONFIG="$PWD/sdl2/native/bin/sdl2-config"`. The Makefile forces the host compiler for `ARCH=native`. Keep `ARCH`, `CROSS_COMPILE`, and `SYSROOT` consistent between cross-builds. The compiler's reported sysroot is used automatically unless `SYSROOT` is explicitly set. The Makefile selects `mupdf/$(ARCH)` automatically; you can override this with `MUPDF=/path/to/mupdf`.
 
 **Runtime compatibility matters:** SDL2 2.x uses the `libSDL2-2.0.so.0` SONAME, but that alone does not guarantee that an application built against a newer SDL2 can run with an older one; newer SDL APIs may be missing from the older runtime. For each handheld target, build MuGreen2 against the SDL2 headers and library version that the target actually provides (from its sysroot / SDK), and point `SDL2_CONFIG` at that matching `sdl2-config`. Alternatively, if you use the SDL2 built by `build-sdl2.sh`, deploy that exact shared SDL2 runtime alongside the application or install it on the device. Do not assume the device's preinstalled SDL2 is interchangeable without checking its version. The SDL2 build script defaults to 2.30.8; set `SDL2_VER` to match the target's SDL2 release when building a replacement.
 
-4. Install the executable (optional):
+5. Install the executable (optional):
 
    ```sh
    make install PREFIX=/usr/local
@@ -147,17 +155,17 @@ Launch MuGreen2 with `MUGREEN2_USER_CSS=/path/to/reader.css`. The stylesheet is 
 
    Set `DESTDIR` to stage installation into a package root. To keep debug symbols, use `make NOSTRIP=1`; the default build strips the executable.
 
-5. Run it with one document:
+6. Run it with one document:
 
    ```sh
-   ./mugreen2 /path/to/book.epub
+   ./mugreen2 /path/to/book.cbr
    ```
 
 The build embeds `git describe --tags --always --dirty` in the executable. When building from a source archive without Git metadata, the version is reported as `unknown`; override it with `make VERSION=...`.
 
 ## Command-line options
 
-Exactly one document path is required. PDF and EPUB files are supported. Options may be placed before or after the path:
+Exactly one document path is required. PDF, EPUB, CBZ, and CBR files are supported. Options may be placed before or after the path:
 
 | Option | Description |
 | --- | --- |
@@ -187,10 +195,10 @@ MuGreen2 uses stable non-zero exit codes so launchers can distinguish common fai
 | ---: | --- |
 | 0 | Success / normal exit |
 | 1 | Invalid command-line options or document argument count |
-| 2 | PDF file not found |
-| 3 | PDF file is not readable |
+| 2 | Document file not found |
+| 3 | Document file is not readable |
 | 4 | Not a regular file, or the file is not a supported/valid document |
-| 5 | PDF requires a password |
+| 5 | Document requires a password |
 | 6 | Other document-opening failure (I/O, memory, or MuPDF initialisation) |
 | 7 | SDL initialisation failure |
 | 8 | SDL window, renderer, or initial framebuffer setup failure |
@@ -214,7 +222,7 @@ effective values are persisted on exit.
 
 A sample shell launcher is provided at `examples/launch-mugreen2.sh`.
 
-Both dependency build scripts verify pinned SHA-256 checksums before extracting their default source releases: MuPDF 1.24.11 and SDL2 2.30.8. Other MuPDF versions require an explicit `MUPDF_SHA256` value. Network access is required for the first download. Checksum verification is performed when the archive is extracted; if the corresponding source directory already exists, the script reuses it without re-verifying the extracted tree. Remove that directory to force a fresh, verified extraction.
+All dependency build scripts verify pinned SHA-256 checksums before extracting their default source releases: MuPDF 1.24.11, SDL2 2.30.8, and libarchive 3.8.11. Other MuPDF versions require an explicit `MUPDF_SHA256` value. Network access is required for the first download. Checksum verification is performed when the archive is extracted; if the corresponding source directory already exists, the script reuses it without re-verifying the extracted tree. Remove that directory to force a fresh, verified extraction.
 
 ## Saved settings and document state
 

@@ -38,6 +38,7 @@ MUPDF_PREFIX=${MUPDF_PREFIX:-$PWD/mupdf/$ARCH}
 LIBARCHIVE_PREFIX=${LIBARCHIVE_PREFIX:-$PWD/libarchive/$ARCH}
 WORK=${WORK:-$PWD/mupdf-build}
 CLEAN=${CLEAN:-1}
+BUILD_OUT=build/release-archive
 case "$ARCH" in
  aarch64) ARCHFLAGS=${ARCHFLAGS:--mcpu=cortex-a53+crc -mtune=cortex-a53}; EXPECTED_FORMAT=${EXPECTED_FORMAT:-aarch64} ;;
  armhf) ARCHFLAGS=${ARCHFLAGS:--march=armv7-a -mfpu=neon-vfpv4 -mfloat-abi=hard}; EXPECTED_FORMAT=${EXPECTED_FORMAT:-elf32-littlearm} ;;
@@ -89,16 +90,20 @@ if [ ! -d "mupdf-$MUPDF_VER-source" ]; then
  tar xzf "$ARCHIVE"
 fi
 cd "mupdf-$MUPDF_VER-source"
-FEATURES="-DFZ_ENABLE_XPS=0 -DFZ_ENABLE_SVG=1 -DFZ_ENABLE_CBZ=1 -DFZ_ENABLE_IMG=1 -DFZ_ENABLE_HTML=1 -DFZ_ENABLE_EPUB=1 -DFZ_ENABLE_JS=0 -DFZ_ENABLE_ICC=0 -DFZ_ENABLE_OCR_OUTPUT=0 -DFZ_ENABLE_ODT_OUTPUT=0 -DFZ_ENABLE_DOCX_OUTPUT=0"
+FEATURES="-DHAVE_LIBARCHIVE -DFZ_ENABLE_XPS=0 -DFZ_ENABLE_SVG=1 -DFZ_ENABLE_CBZ=1 -DFZ_ENABLE_IMG=1 -DFZ_ENABLE_HTML=1 -DFZ_ENABLE_EPUB=1 -DFZ_ENABLE_JS=0 -DFZ_ENABLE_ICC=0 -DFZ_ENABLE_OCR_OUTPUT=0 -DFZ_ENABLE_ODT_OUTPUT=0 -DFZ_ENABLE_DOCX_OUTPUT=0"
 FONTS="-DTOFU -DTOFU_CJK -DTOFU_EMOJI -DTOFU_HISTORIC -DTOFU_SYMBOL"
 OPT="-O2 -ffunction-sections -fdata-sections $ARCHFLAGS"
-[ "$CLEAN" = 1 ] && rm -rf build/release
+[ "$CLEAN" = 1 ] && rm -rf "$BUILD_OUT"
 make -j"$(nproc)" build=release OS=Linux CC="$CC" CXX="$CXX" AR="$AR" RANLIB="$RANLIB" LD="$LD" OBJCOPY="$OBJCOPY" HAVE_X11=no HAVE_GLUT=no HAVE_CURL=no HAVE_LIBCRYPTO=no USE_SYSTEM_LIBS=no archive=yes USE_SYSTEM_LIBARCHIVE=yes SYS_LIBARCHIVE_CFLAGS="-I$LIBARCHIVE_PREFIX/include" SYS_LIBARCHIVE_LIBS="-L$LIBARCHIVE_PREFIX/lib -larchive" XCFLAGS="$OPT $FEATURES $FONTS" libs
+if [ ! -f "$BUILD_OUT/libmupdf.a" ] || [ ! -f "$BUILD_OUT/libmupdf-third.a" ]; then
+ echo "MuPDF archive-enabled build outputs not found under $BUILD_OUT." >&2
+ exit 1
+fi
 if [ -n "$EXPECTED_FORMAT" ]; then
- BAD=$("$OBJDUMP" -a build/release/libmupdf.a 2>/dev/null | grep "file format" | grep -vc "$EXPECTED_FORMAT" || true)
+ BAD=$("$OBJDUMP" -a "$BUILD_OUT/libmupdf.a" 2>/dev/null | grep "file format" | grep -vc "$EXPECTED_FORMAT" || true)
  if [ "$BAD" != 0 ]; then echo "ERROR: libmupdf.a has $BAD objects not matching $EXPECTED_FORMAT." >&2; exit 1; fi
 fi
 mkdir -p "$MUPDF_PREFIX/include" "$MUPDF_PREFIX/lib"
 cp -r include/mupdf "$MUPDF_PREFIX/include/"
-cp build/release/libmupdf.a build/release/libmupdf-third.a "$MUPDF_PREFIX/lib/"
+cp "$BUILD_OUT/libmupdf.a" "$BUILD_OUT/libmupdf-third.a" "$MUPDF_PREFIX/lib/"
 echo "MuPDF $MUPDF_VER ($ARCH) installed to $MUPDF_PREFIX"

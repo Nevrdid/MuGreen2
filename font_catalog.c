@@ -67,14 +67,16 @@ static char *read_family(const char *path, int *weight, int *italic)
     if (!name_off || name_len < 6) goto done;
     records = rd16(b + name_off + 2);
     strings = name_off + rd16(b + name_off + 4);
-    if (records > 4096 || 6u + records * 12u > name_len || strings > (uint32_t)len) goto done;
+    if (records > 4096 || 6u + records * 12u > name_len ||
+        strings > name_off + name_len || strings > (uint32_t)len) goto done;
     for (i = 0; i < records; i++) {
         const unsigned char *r = b + name_off + 6 + i * 12;
         unsigned platform = rd16(r), lang = rd16(r + 4), id = rd16(r + 6);
         unsigned size = rd16(r + 8), off = rd16(r + 10);
         char *candidate = NULL;
         if (id != 16 && id != 1) continue;
-        if (strings + off > (uint32_t)len || size > (uint32_t)len - (strings + off)) continue;
+        if (strings + off > name_off + name_len || size > name_off + name_len - (strings + off) ||
+            strings + off > (uint32_t)len || size > (uint32_t)len - (strings + off)) continue;
         if (platform == 0 || platform == 3) candidate = decode_utf16(b + strings + off, size);
         else if (platform == 1) {
             size_t k; candidate = malloc(size + 1);
@@ -133,12 +135,23 @@ static int scan_directory(const char *dir, int depth)
     return 0;
 }
 
+static int compare_faces(const void *left, const void *right)
+{
+    const FontFace *a = left, *b = right;
+    int c = strcasecmp(a->family, b->family);
+    if (c) return c;
+    if (a->weight != b->weight) return a->weight - b->weight;
+    return a->italic - b->italic;
+}
+
 int mugreen2_font_catalog_scan(const char *directory)
 {
     size_t i;
     for (i = 0; i < count; i++) { free(faces[i].family); free(faces[i].path); }
     free(faces); faces = NULL; count = 0;
-    return directory ? scan_directory(directory, 0) : 0;
+    if (directory && scan_directory(directory, 0)) return -1;
+    qsort(faces, count, sizeof(*faces), compare_faces);
+    return 0;
 }
 size_t mugreen2_font_catalog_count(void) { return count; }
 const char *mugreen2_font_catalog_family(size_t i) { return i < count ? faces[i].family : NULL; }

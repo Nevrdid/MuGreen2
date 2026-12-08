@@ -49,7 +49,7 @@ const char	*help_text =
 "    -fullscreen                 to startup in fullscreen mode\n"
 "    -no-fullscreen              to startup in window mode\n"
 "    -cache=<MB>                 MuPDF store size in MiB (default: 32)\n"
-"    -font=<name|file>           reading font: serif, sans-serif, monospace, or TTF/OTF path\n"
+"    -font=<name|file>           reading font: Charis SIL, Helvetica, Courier, or TTF/OTF path\n"
 "    -list-fonts                 list built-in reading fonts and external-font syntax\n"
 "    -export=<file.png>          render one page to a PNG and exit (no display needed)\n"
 "    -export-page=<N>            page to export, 1-based (default: 1)\n"
@@ -103,9 +103,9 @@ double	ReadFraction( char *str )
 static void PrintFonts(void)
 {
 	puts( "Built-in reading fonts:" );
-	puts( "    serif       MuPDF Charis SIL serif family" );
-	puts( "    sans-serif  MuPDF Helvetica-compatible family" );
-	puts( "    monospace   MuPDF Courier-compatible family" );
+	puts( "    serif       Charis SIL (SIL International) — regular, bold and italic" );
+	puts( "    sans-serif  Helvetica (Base-14; URW Nimbus Sans equivalent)" );
+	puts( "    monospace   Courier (Base-14; URW Nimbus Mono PS equivalent)" );
 	puts( "" );
 	puts( "External fonts: use -font=/path/to/font.ttf or -font=/path/to/font.otf" );
 }

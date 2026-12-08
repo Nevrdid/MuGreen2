@@ -95,7 +95,7 @@ The original Green-derived files retain Florian Tobias Schandinat's copyright an
 
 ## Build
 
-The build scripts support `ARCH=aarch64`, `ARCH=armhf`, and `ARCH=native`. The bundled MuPDF build enables CBZ, CBR, HTML (including its TXT handler), and EPUB support. Plain-text files are converted by MuPDF into reflowable HTML and use the same pagination and font layout as EPUB. CBZ uses MuPDF's built-in comic-book handler; CBR uses the same handler with libarchive. Libarchive is built as a static library for the selected target and linked into MuGreen2, so CBR support adds no separate runtime library dependency. MuPDF's built-in Charis SIL, Helvetica-compatible, and Courier-compatible reading families are available to the HTML/EPUB/TXT layout engine. EPUB-embedded fonts remain available when no reading-font override is selected. Use `-font=<name>` to select one of the built-in reading families, or pass a TTF/OTF file path to use an external font. The selected family is applied to EPUB and TXT text while MuPDF retains its glyph fallback handling.
+The build scripts support `ARCH=aarch64`, `ARCH=armhf`, and `ARCH=native`. The bundled MuPDF build enables CBZ, CBR, HTML (including its TXT handler), and EPUB support. Plain-text files are converted by MuPDF into reflowable HTML and use the same pagination and font layout as EPUB. CBZ uses MuPDF's built-in comic-book handler; CBR uses the same handler with libarchive. Libarchive is built as a static library for the selected target and linked into MuGreen2, so CBR support adds no separate runtime library dependency. MuPDF's HTML layout defaults are Charis SIL for `serif`, Helvetica for `sans-serif`, and Courier for `monospace`. Charis SIL is the bundled SIL International typeface; Helvetica and Courier are Base-14 compatibility names backed by the corresponding URW Nimbus Sans and Nimbus Mono PS faces. EPUB-embedded fonts remain available when no reading-font override is selected. Use `-font=<name>` to select one of the built-in reading families (`serif` = Charis SIL, `sans-serif` = Helvetica / URW Nimbus Sans, `monospace` = Courier / URW Nimbus Mono PS), or pass a TTF/OTF file path to use an external font. The selected family is applied to EPUB and TXT text while MuPDF retains its glyph fallback handling.
 
 List the built-in choices with `mugreen2 -list-fonts`. For example:
 
@@ -172,7 +172,7 @@ Exactly one document path is required. PDF, EPUB, TXT, CBZ, and CBR files are su
 | `-fullscreen` | Start fullscreen |
 | `-no-fullscreen` | Start windowed |
 | `-cache=<MB>` | MuPDF store size in MiB (1–1024; default: `32`) |
-| `-font=<name\|file>` | Reading font: `serif`, `sans-serif`, `monospace`, or a TTF/OTF file path; applies to EPUB and TXT |
+| `-font=<name\|file>` | Reading font: `serif` (Charis SIL), `sans-serif` (Helvetica / URW Nimbus Sans), `monospace` (Courier / URW Nimbus Mono PS), or a TTF/OTF file path; applies to EPUB and TXT |
 | `-list-fonts` | List built-in reading fonts and external-font syntax; does not require a document |
 | `-export=<file.png>` | Render one page to a PNG and exit. Needs no display; reading state and settings are untouched |
 | `-export-page=<N>` | Page to export, 1-based (default: `1`; requires `-export`) |

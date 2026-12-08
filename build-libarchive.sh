@@ -34,10 +34,17 @@ case "$ARCH" in
   ;;
  *) echo "Unsupported ARCH=$ARCH (choose aarch64, armhf, or native)." >&2; exit 1 ;;
 esac
-CC_BASE="${CROSS_COMPILE:-}gcc"
-AR="${CROSS_COMPILE:-}ar"
-RANLIB="${CROSS_COMPILE:-}ranlib"
-OBJDUMP="${CROSS_COMPILE:-}objdump"
+resolve_tool() {
+ TOOL_PATH=$(command -v "$1") || {
+  echo "Required tool not found: $1" >&2
+  exit 1
+ }
+ printf '%s\n' "$TOOL_PATH"
+}
+CC_BASE=$(resolve_tool "${CROSS_COMPILE:-}gcc")
+AR=$(resolve_tool "${CROSS_COMPILE:-}ar")
+RANLIB=$(resolve_tool "${CROSS_COMPILE:-}ranlib")
+OBJDUMP=$(resolve_tool "${CROSS_COMPILE:-}objdump")
 if [ "${SYSROOT+x}" != x ]; then
  SYSROOT=$("$CC_BASE" -print-sysroot 2>/dev/null || true)
  if [ "$SYSROOT" = "/" ]; then SYSROOT=; fi

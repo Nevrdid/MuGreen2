@@ -1,13 +1,13 @@
 # MuGreen2
 
-A lightweight, controller-driven PDF reader based on the Green reader, using **MuPDF** for PDF rendering and **SDL2** for display and game-controller input through SDL's GameController API.
+A lightweight, controller-driven document reader based on the Green reader, using **MuPDF** for PDF and EPUB rendering and **SDL2** for display and game-controller input through SDL's GameController API.
 
 This is a single-document reader for Linux devices. The build supports AArch64, 32-bit ARM hard-float, and native host targets.
 
 ## Features
 
 - Opens one PDF document per invocation.
-- MuPDF-backed PDF rendering.
+- MuPDF-backed PDF and EPUB rendering.
 - SDL2 display and controller input.
 - Document table of contents (when present in the PDF).
 - Controller-oriented navigation, zoom, rotation, dual-page view, and night mode.
@@ -75,7 +75,7 @@ MuGreen2 is a focused adaptation of Florian Tobias Schandinat's [Green](https://
 
 | Area | Original Green | MuGreen2 |
 | --- | --- | --- |
-| PDF engine | libpoppler | MuPDF, through the dedicated `pdf_backend` wrapper |
+| PDF engine | libpoppler | MuPDF, through the shared `document_backend` wrapper |
 | Documents | Multiple documents could be opened and switched between in one process | One PDF document is opened per invocation |
 | Input | SDL frontends with keyboard-oriented navigation | SDL2 GameController input with controller hot-plug support |
 | Navigation | Page scrolling, page stepping, direct page entry and text search | Page scrolling and shoulder-button page stepping, plus navigation through the PDF's document outline / table of contents |
@@ -85,9 +85,9 @@ MuGreen2 is a focused adaptation of Florian Tobias Schandinat's [Green](https://
 ### What this means in practice
 
 - MuPDF replaces libpoppler as the PDF parsing and rendering engine.
-- The reader is deliberately single-document: launch `mugreen2` again for another PDF rather than switching between several open documents.
+- The reader is deliberately single-document: launch `mugreen2` again for another document rather than switching between several open documents. PDF and EPUB documents are supported. EPUB files use MuPDF's reflowable HTML layout and the reader's existing page navigation, rotation, night mode, and dual-page presentation.
 - Input is handled through SDL2's GameController API. MuGreen2 currently uses a controller-first interface; keyboard navigation is not implemented.
-- The PDF outline is exposed as an on-screen, navigable table of contents when the document provides one.
+- The document outline is exposed as an on-screen, navigable table of contents when the document provides one.
 - The view can be rotated, shown in dual-page mode, and switched to night mode. In dual-page mode, both pages form one continuous spread for scrolling and zooming; zoom is anchored at the current viewport centre. Horizontal stacking is the default and remains horizontal from the user's viewing orientation at all reader rotations; hold Select and press D-pad Up to toggle vertical stacking. Select+B remains the night-mode shortcut. Per-document position and view settings are restored on a later launch.
 - Green's multi-document switching, interactive text-search workflow, direct page-entry workflow and legacy configuration/scheme system are not implemented in MuGreen2. Window size, fullscreen mode and MuPDF cache size can be set with command-line options.
 
@@ -95,7 +95,21 @@ The original Green-derived files retain Florian Tobias Schandinat's copyright an
 
 ## Build
 
-The build scripts support `ARCH=aarch64`, `ARCH=armhf`, and `ARCH=native`. Install the matching compiler and, for cross-builds, a target sysroot containing the platform development files required by SDL2. AArch64/ARMHF builds require libdrm, libgbm, EGL and GLES2 headers and libraries for KMSDRM/OpenGL ES 2. If `SYSROOT` is not supplied, the build scripts ask the selected compiler for its sysroot with `-print-sysroot`; a compiler with no separate sysroot is supported.
+The build scripts support `ARCH=aarch64`, `ARCH=armhf`, and `ARCH=native`. The bundled MuPDF build enables HTML and EPUB support. MuPDF's built-in Charis SIL font is retained for HTML/EPUB text, alongside the Base-14 fonts. Fonts embedded in EPUB publications are handled by MuPDF. Additional fonts can be supplied with a user stylesheet: set `MUGREEN2_USER_CSS` to a CSS file containing `@font-face` rules, and reference font files with absolute `file://` URLs.
+
+For example, a custom stylesheet can register a font and make it the preferred EPUB face:
+
+```css
+@font-face {
+    font-family: "ReaderFont";
+    src: url("file:///mnt/SDCARD/Fonts/ReaderFont.ttf");
+}
+body {
+    font-family: "ReaderFont", serif;
+}
+```
+
+Launch MuGreen2 with `MUGREEN2_USER_CSS=/path/to/reader.css`. The stylesheet is loaded once when the MuPDF context is initialized. Install the matching compiler and, for cross-builds, a target sysroot containing the platform development files required by SDL2. AArch64/ARMHF builds require libdrm, libgbm, EGL and GLES2 headers and libraries for KMSDRM/OpenGL ES 2. If `SYSROOT` is not supplied, the build scripts ask the selected compiler for its sysroot with `-print-sysroot`; a compiler with no separate sysroot is supported.
 
 1. Build SDL2 for the target architecture:
 
@@ -113,7 +127,7 @@ The build scripts support `ARCH=aarch64`, `ARCH=armhf`, and `ARCH=native`. Insta
 
    For 32-bit hard-float ARM, use `ARCH=armhf` with a suitable hard-float compiler prefix, such as `arm-linux-gnueabihf-`. The script selects an ARMHF compiler prefix by default for this target. For a native build, run `ARCH=native ./build-mupdf.sh`; it uses the host compiler without a sysroot.
 
-   By default, the installed headers and libraries are kept separately in `mupdf/aarch64/`, `mupdf/armhf/`, and `mupdf/native/`. Building one architecture therefore won't overwrite another architecture's installed MuPDF files. Set `MUPDF_PREFIX` to override the MuPDF install location. `PREFIX` is reserved for the application install target in the Makefile.
+   By default, the installed headers and libraries are kept separately in `mupdf/aarch64/`, `mupdf/armhf/`, and `mupdf/native/`. Building one architecture therefore won't overwrite another architecture's installed Mudocument files. Set `MUPDF_PREFIX` to override the MuPDF install location. `PREFIX` is reserved for the application install target in the Makefile.
 
 3. Build MuGreen2 against the matching MuPDF and SDL2 development files:
 
@@ -133,17 +147,17 @@ The build scripts support `ARCH=aarch64`, `ARCH=armhf`, and `ARCH=native`. Insta
 
    Set `DESTDIR` to stage installation into a package root. To keep debug symbols, use `make NOSTRIP=1`; the default build strips the executable.
 
-5. Run it with one PDF:
+5. Run it with one document:
 
    ```sh
-   ./mugreen2 /path/to/document.pdf
+   ./mugreen2 /path/to/book.epub
    ```
 
 The build embeds `git describe --tags --always --dirty` in the executable. When building from a source archive without Git metadata, the version is reported as `unknown`; override it with `make VERSION=...`.
 
 ## Command-line options
 
-Exactly one PDF path is required. Options may be placed before or after the path:
+Exactly one document path is required. PDF and EPUB files are supported. Options may be placed before or after the path:
 
 | Option | Description |
 | --- | --- |
@@ -160,6 +174,8 @@ Exactly one PDF path is required. Options may be placed before or after the path
 | `-page-count` | Print the number of pages and exit. Needs no display |
 | `-help` / `-h` | Show command-line help |
 | `-version` / `-v` | Show version, license and project URL |
+
+For EPUB, `-page-count` reports the count from MuPDF's initial 595×842-point layout. The in-reader count can differ because reflowable pagination depends on the viewport, reader rotation, and dual-page layout.
 
 For example: `mugreen2 -fullscreen -fit=page -cache=64 manual.pdf`.
 

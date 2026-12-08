@@ -1,0 +1,58 @@
+/* MuGreen2 MuPDF backend interface.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ * This interface is part of the combined MuGreen2 application; see LICENSE.
+ * MuGreen2 backend/interface additions: Copyright (C) 2026 MuGreen2 contributors.
+ */
+/* document_backend.h - thin MuPDF wrapper for MuGreen2.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ * The backend exposes page geometry, rendering and document outline operations.
+ */
+#ifndef DOCUMENT_BACKEND_H
+#define DOCUMENT_BACKEND_H
+#include <stddef.h>
+#include <stdint.h>
+typedef struct db_doc db_doc;
+typedef enum {
+	DB_OPEN_OK = 0,
+	DB_OPEN_INVALID_ARGUMENT,
+	DB_OPEN_NOT_FOUND,
+	DB_OPEN_NOT_READABLE,
+	DB_OPEN_NOT_REGULAR,
+	DB_OPEN_INVALID_DOCUMENT,
+	DB_OPEN_PASSWORD_REQUIRED,
+	DB_OPEN_NO_MEMORY,
+	DB_OPEN_BACKEND_ERROR,
+	DB_OPEN_IO_ERROR
+} db_open_result;
+const char *db_backend_name(void);
+typedef enum { DB_FMT_XRGB8888 = 0, DB_FMT_RGB565 = 1 } db_format;
+typedef struct { float x0, y0, x1, y1; } db_rect;
+typedef struct {
+	char *title;
+	int page, level, is_open, has_children;
+} db_outline_item;
+void db_configure(size_t store_bytes, int aa_bits);
+db_open_result db_open(const char *path, db_doc **out, char *message, size_t message_size);
+const char *db_error_message(db_doc *d);
+int db_page_has_warnings(db_doc *d, int page);
+int db_take_page_warning(db_doc *d, int page);
+void db_close(db_doc *d);
+int db_page_count(db_doc *d);
+/* Apply a viewport/font layout to reflowable documents; preserves page location.
+ * Returns the new page count, 0 for fixed-layout documents, or -1 on error. */
+int db_layout(db_doc *d, int *page, float width, float height, float em);
+int db_page_size(db_doc *d, int page, float *w, float *h);
+int db_device_size(db_doc *d, int page, float scale, int *w, int *h);
+int db_render(db_doc *d, int page, float scale, int night,
+              int x, int y, int w, int h, db_format fmt, void *dst, int pitch);
+#define DB_EXPORT_OK 0
+#define DB_EXPORT_RENDER_FAILED -1
+#define DB_EXPORT_WRITE_FAILED -2
+/* Render `page` (0-based) fitted inside max_w x max_h and write it as a PNG.
+ * The file is written atomically. Returns one of the DB_EXPORT_* codes; on
+ * failure db_error_message() describes the problem. */
+int db_export_image(db_doc *d, int page, int max_w, int max_h, const char *path);
+int db_search(db_doc *d, int page, const char *needle, db_rect *out, int max);
+int db_outline_load(db_doc *d, db_outline_item **items);
+void db_outline_free(db_outline_item *items, int count);
+#endif

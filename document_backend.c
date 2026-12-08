@@ -1,9 +1,9 @@
-/* MuGreen2 MuPDF PDF backend.
+/* MuGreen2 MuPDF document backend.
  * SPDX-License-Identifier: AGPL-3.0-only
  * This backend is part of the combined MuGreen2 application; see LICENSE.
  * MuGreen2 backend/interface additions: Copyright (C) 2026 MuGreen2 contributors.
  */
-/* pdf_backend.c - see pdf_backend.h. Tested against the MuPDF 1.2x API; not yet compiled
+/* document_backend.c - see document_backend.h. Tested against the MuPDF 1.2x API; not yet compiled
  * on the target: if a signature differs in your version, the compiler will point at it. */
 #include <math.h>
 #include <stdlib.h>
@@ -13,21 +13,22 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include <mupdf/fitz.h>
-#include "pdf_backend.h"
+#include "document_backend.h"
 
-/* fz_search_page() gained a hit_mark argument around 1.23. Override with -DPB_SEARCH_HAS_MARK=0/1 */
-#ifndef PB_SEARCH_HAS_MARK
+/* fz_search_page() gained a hit_mark argument around 1.23. Override with -DDB_SEARCH_HAS_MARK=0/1 */
+#ifndef DB_SEARCH_HAS_MARK
 # if defined(FZ_VERSION_MAJOR) && (FZ_VERSION_MAJOR > 1 || FZ_VERSION_MINOR >= 23)
-#  define PB_SEARCH_HAS_MARK 1
+#  define DB_SEARCH_HAS_MARK 1
 # else
-#  define PB_SEARCH_HAS_MARK 0
+#  define DB_SEARCH_HAS_MARK 0
 # endif
 #endif
 
-struct pb_doc {
+struct db_doc {
 	fz_context	*ctx;
 	fz_document	*doc;
 	int		page_count;
+	int		reflowable;
 	char		last_error[256];
 	unsigned char	*page_errors;
 	unsigned char	*page_warning_reported;
@@ -46,12 +47,58 @@ static int   g_aa = 8;
 static uint8_t *g_scratch;	/* BGRA scratch for the RGB565 path */
 static size_t g_scratch_sz;
 
-const char *pb_backend_name(void)
+/* Optional user CSS lets users provide @font-face rules for additional EPUB
+ * fonts without rebuilding MuPDF. MuPDF copies the stylesheet into its context. */
+static void load_user_css(fz_context *ctx)
+{
+	const char *path = getenv("MUGREEN2_USER_CSS");
+	FILE *file;
+	long length;
+	char *css;
+
+	if (!path || !*path)
+		return;
+	file = fopen(path, "rb");
+	if (!file)
+	{
+		fprintf(stderr, "MuGreen2: cannot open user CSS '%s': %s\n", path, strerror(errno));
+		return;
+	}
+	if (fseek(file, 0, SEEK_END) || (length = ftell(file)) < 0 || length > (1 << 20))
+	{
+		fprintf(stderr, "MuGreen2: ignoring invalid or oversized user CSS '%s'\n", path);
+		fclose(file);
+		return;
+	}
+	rewind(file);
+	css = malloc((size_t)length + 1);
+	if (!css)
+	{
+		fclose(file);
+		return;
+	}
+	if (fread(css, 1, (size_t)length, file) != (size_t)length)
+	{
+		fprintf(stderr, "MuGreen2: cannot read user CSS '%s'\n", path);
+		free(css);
+		fclose(file);
+		return;
+	}
+	css[length] = 0;
+	fclose(file);
+	fz_try(ctx)
+		fz_set_user_css(ctx, css);
+	fz_catch(ctx)
+		fprintf(stderr, "MuGreen2: cannot apply user CSS '%s': %s\n", path, fz_caught_message(ctx));
+	free(css);
+}
+
+const char *db_backend_name(void)
 {
 	return "mupdf";
 }
 
-void pb_configure(size_t store_bytes, int aa_bits)
+void db_configure(size_t store_bytes, int aa_bits)
 {
 	if (store_bytes)
 		g_store = store_bytes;
@@ -70,6 +117,7 @@ static fz_context *ctx_acquire(void)
 		{
 			fz_register_document_handlers(c);
 			fz_set_aa_level(c, g_aa);
+			load_user_css(c);
 		}
 		fz_catch(c)
 		{
@@ -137,9 +185,9 @@ static void copy_message(char *out, size_t size, const char *message)
 		snprintf(out, size, "%s", message ? message : "unspecified error");
 }
 
-pb_open_result pb_open(const char *path, pb_doc **out, char *message, size_t message_size)
+db_open_result db_open(const char *path, db_doc **out, char *message, size_t message_size)
 {
-	pb_doc *d;
+	db_doc *d;
 	char *p;
 	fz_context *ctx;
 	struct stat st;
@@ -154,13 +202,13 @@ pb_open_result pb_open(const char *path, pb_doc **out, char *message, size_t mes
 	if (!path || !out)
 	{
 		copy_message(message, message_size, "invalid document path");
-		return PB_OPEN_INVALID_ARGUMENT;
+		return DB_OPEN_INVALID_ARGUMENT;
 	}
 	p = uri_to_path(path);
 	if (!p)
 	{
 		copy_message(message, message_size, "out of memory while resolving document path");
-		return PB_OPEN_NO_MEMORY;
+		return DB_OPEN_NO_MEMORY;
 	}
 	if (stat(p, &st))
 	{
@@ -168,16 +216,16 @@ pb_open_result pb_open(const char *path, pb_doc **out, char *message, size_t mes
 		copy_message(message, message_size, strerror(saved_errno));
 		free(p);
 		if (saved_errno == ENOENT || saved_errno == ENOTDIR)
-			return PB_OPEN_NOT_FOUND;
+			return DB_OPEN_NOT_FOUND;
 		if (saved_errno == EACCES || saved_errno == EPERM)
-			return PB_OPEN_NOT_READABLE;
-		return PB_OPEN_IO_ERROR;
+			return DB_OPEN_NOT_READABLE;
+		return DB_OPEN_IO_ERROR;
 	}
 	if (!S_ISREG(st.st_mode))
 	{
 		copy_message(message, message_size, "path is not a regular file");
 		free(p);
-		return PB_OPEN_NOT_REGULAR;
+		return DB_OPEN_NOT_REGULAR;
 	}
 	if (access(p, R_OK))
 	{
@@ -185,17 +233,17 @@ pb_open_result pb_open(const char *path, pb_doc **out, char *message, size_t mes
 		copy_message(message, message_size, strerror(saved_errno));
 		free(p);
 		if (saved_errno == EACCES || saved_errno == EPERM)
-			return PB_OPEN_NOT_READABLE;
+			return DB_OPEN_NOT_READABLE;
 		if (saved_errno == ENOENT || saved_errno == ENOTDIR)
-			return PB_OPEN_NOT_FOUND;
-		return PB_OPEN_IO_ERROR;
+			return DB_OPEN_NOT_FOUND;
+		return DB_OPEN_IO_ERROR;
 	}
 	ctx = ctx_acquire();
 	if (!ctx)
 	{
 		copy_message(message, message_size, "could not initialise MuPDF");
 		free(p);
-		return PB_OPEN_BACKEND_ERROR;
+		return DB_OPEN_BACKEND_ERROR;
 	}
 	d = calloc(1, sizeof(*d));
 	if (!d)
@@ -203,7 +251,7 @@ pb_open_result pb_open(const char *path, pb_doc **out, char *message, size_t mes
 		copy_message(message, message_size, "out of memory allocating document");
 		free(p);
 		ctx_release();
-		return PB_OPEN_NO_MEMORY;
+		return DB_OPEN_NO_MEMORY;
 	}
 	d->ctx = ctx;
 	d->list_page = -1;
@@ -217,6 +265,10 @@ pb_open_result pb_open(const char *path, pb_doc **out, char *message, size_t mes
 			password_required = 1;
 			fz_throw(ctx, FZ_ERROR_GENERIC, "document requires a password");
 		}
+		d->reflowable = fz_is_document_reflowable(ctx, d->doc);
+		/* Reflowable documents need an initial layout before page counting. */
+		if (d->reflowable)
+			fz_layout_document(ctx, d->doc, 595, 842, 12);
 		d->page_count = fz_count_pages(ctx, d->doc);
 		if (d->page_count <= 0)
 			fz_throw(ctx, FZ_ERROR_GENERIC, "document has no pages");
@@ -244,42 +296,42 @@ pb_open_result pb_open(const char *path, pb_doc **out, char *message, size_t mes
 		free(p);
 		ctx_release();
 		if (password_required)
-			return PB_OPEN_PASSWORD_REQUIRED;
+			return DB_OPEN_PASSWORD_REQUIRED;
 		if (tracking_alloc_failed)
-			return PB_OPEN_NO_MEMORY;
-		return PB_OPEN_INVALID_DOCUMENT;
+			return DB_OPEN_NO_MEMORY;
+		return DB_OPEN_INVALID_DOCUMENT;
 	}
 	free(p);
 	*out = d;
-	return PB_OPEN_OK;
+	return DB_OPEN_OK;
 }
 
-int pb_page_has_warnings(pb_doc *d, int page)
+int db_page_has_warnings(db_doc *d, int page)
 {
 	return d && page >= 0 && page < d->page_count && d->page_errors[page];
 }
 
-int pb_take_page_warning(pb_doc *d, int page)
+int db_take_page_warning(db_doc *d, int page)
 {
-	if (!pb_page_has_warnings(d, page) || d->page_warning_reported[page])
+	if (!db_page_has_warnings(d, page) || d->page_warning_reported[page])
 		return 0;
 	d->page_warning_reported[page] = 1;
 	return 1;
 }
 
-const char *pb_error_message(pb_doc *d)
+const char *db_error_message(db_doc *d)
 {
 	return d && d->last_error[0] ? d->last_error : "unspecified MuPDF rendering error";
 }
 
-static void set_error(pb_doc *d, const char *message)
+static void set_error(db_doc *d, const char *message)
 {
 	if (d)
 		snprintf(d->last_error, sizeof(d->last_error), "%s",
 			message ? message : "unspecified MuPDF error");
 }
 
-static void drop_list(pb_doc *d)
+static void drop_list(db_doc *d)
 {
 	if (d->list)
 		fz_drop_display_list(d->ctx, d->list);
@@ -287,7 +339,7 @@ static void drop_list(pb_doc *d)
 	d->list_page = -1;
 }
 
-void pb_close(pb_doc *d)
+void db_close(db_doc *d)
 {
 	if (!d)
 		return;
@@ -301,12 +353,92 @@ void pb_close(pb_doc *d)
 	ctx_release();
 }
 
-int pb_page_count(pb_doc *d)
+int db_page_count(db_doc *d)
 {
 	return d ? d->page_count : 0;
 }
 
-static int ensure_bounds(pb_doc *d, int pageno)
+/* Re-layout reflowable documents for the current logical viewport. The
+ * bookmark preserves the reader's position across pagination changes.
+ * Fixed-layout documents (PDF, images, etc.) are deliberately unchanged. */
+int db_layout(db_doc *d, int *page, float width, float height, float em)
+{
+	fz_context *ctx;
+	fz_bookmark bookmark = 0;
+	fz_location location;
+	unsigned char *errors = NULL, *warnings = NULL, *bounds_valid = NULL;
+	fz_rect *bounds = NULL;
+	int old_page, new_count = 0, new_page = 0, ok = 1;
+
+	if (!d || !page || !isfinite(width) || !isfinite(height) || !isfinite(em)
+		|| width <= 0 || height <= 0 || em <= 0)
+		return -1;
+	if (!d->reflowable)
+		return 0;
+
+	ctx = d->ctx;
+	old_page = *page;
+	if (old_page < 0) old_page = 0;
+	if (old_page >= d->page_count) old_page = d->page_count - 1;
+	/* Any cached display list and page geometry belong to the old layout. */
+	drop_list(d);
+	fz_var(bookmark);
+	fz_var(location);
+	fz_var(new_count);
+	fz_var(new_page);
+	fz_var(errors);
+	fz_var(warnings);
+	fz_var(bounds);
+	fz_var(bounds_valid);
+	fz_try(ctx)
+	{
+		if (old_page >= 0)
+			bookmark = fz_make_bookmark(ctx, d->doc,
+				fz_location_from_page_number(ctx, d->doc, old_page));
+		fz_layout_document(ctx, d->doc, width, height, em);
+		new_count = fz_count_pages(ctx, d->doc);
+		if (new_count <= 0)
+			fz_throw(ctx, FZ_ERROR_GENERIC, "reflowable document has no pages");
+		errors = calloc((size_t)new_count, 1);
+		warnings = calloc((size_t)new_count, 1);
+		bounds = calloc((size_t)new_count, sizeof(*bounds));
+		bounds_valid = calloc((size_t)new_count, 1);
+		if (!errors || !warnings || !bounds || !bounds_valid)
+			fz_throw(ctx, FZ_ERROR_GENERIC, "out of memory updating layout metadata");
+		location = fz_lookup_bookmark(ctx, d->doc, bookmark);
+		new_page = fz_page_number_from_location(ctx, d->doc, location);
+	}
+	fz_catch(ctx)
+	{
+		set_error(d, fz_caught_message(ctx));
+		ok = 0;
+	}
+	if (!ok)
+	{
+		free(errors);
+		free(warnings);
+		free(bounds);
+		free(bounds_valid);
+		return -1;
+	}
+
+	free(d->page_errors);
+	free(d->page_warning_reported);
+	free(d->page_bounds);
+	free(d->page_bounds_valid);
+	d->page_errors = errors;
+	d->page_warning_reported = warnings;
+	d->page_bounds = bounds;
+	d->page_bounds_valid = bounds_valid;
+	d->page_count = new_count;
+	if (new_page < 0) new_page = 0;
+	if (new_page >= new_count) new_page = new_count - 1;
+	*page = new_page;
+	d->last_error[0] = 0;
+	return new_count;
+}
+
+static int ensure_bounds(db_doc *d, int pageno)
 {
 	fz_context *ctx = d->ctx;
 	fz_page *page = NULL;
@@ -332,7 +464,7 @@ static int ensure_bounds(pb_doc *d, int pageno)
 		if (!isfinite(bounds.x0) || !isfinite(bounds.y0)
 			|| !isfinite(bounds.x1) || !isfinite(bounds.y1)
 			|| bounds.x1 <= bounds.x0 || bounds.y1 <= bounds.y0)
-			fz_throw(ctx, FZ_ERROR_GENERIC, "page has an empty or invalid MediaBox");
+			fz_throw(ctx, FZ_ERROR_GENERIC, "page has empty or invalid bounds");
 	}
 	fz_always(ctx)
 	{
@@ -352,7 +484,7 @@ static int ensure_bounds(pb_doc *d, int pageno)
 	return 0;
 }
 
-static int ensure_page(pb_doc *d, int pageno)
+static int ensure_page(db_doc *d, int pageno)
 {
 	fz_context *ctx = d->ctx;
 	fz_page *page = NULL;
@@ -403,7 +535,7 @@ static int ensure_page(pb_doc *d, int pageno)
 	return ok ? 0 : -1;
 }
 
-int pb_page_size(pb_doc *d, int page, float *w, float *h)
+int db_page_size(db_doc *d, int page, float *w, float *h)
 {
 	if (!d || ensure_bounds(d, page))
 		return -1;
@@ -414,7 +546,7 @@ int pb_page_size(pb_doc *d, int page, float *w, float *h)
 
 /* Convert unrotated page coordinates to device pixels. Presentation
  * rotation and mirroring belong to the SDL logical-frame pipeline. */
-static fz_matrix make_ctm(pb_doc *d, float scale, int *W, int *H)
+static fz_matrix make_ctm(db_doc *d, float scale, int *W, int *H)
 {
 	float pw = d->bounds.x1 - d->bounds.x0;
 	float ph = d->bounds.y1 - d->bounds.y0;
@@ -434,7 +566,7 @@ static fz_matrix make_ctm(pb_doc *d, float scale, int *W, int *H)
 	return m;
 }
 
-int pb_device_size(pb_doc *d, int page, float scale, int *w, int *h)
+int db_device_size(db_doc *d, int page, float scale, int *w, int *h)
 {
 	if (!d || ensure_bounds(d, page))
 		return -1;
@@ -457,8 +589,8 @@ static void bgra_to_565(const uint8_t *src, int sp, uint8_t *dst, int dp, int w,
 	}
 }
 
-int pb_render(pb_doc *d, int page, float scale, int night,
-              int x, int y, int w, int h, pb_format fmt, void *dst, int pitch)
+int db_render(db_doc *d, int page, float scale, int night,
+              int x, int y, int w, int h, db_format fmt, void *dst, int pitch)
 {
 	fz_context *ctx;
 	fz_matrix ctm;
@@ -487,7 +619,7 @@ int pb_render(pb_doc *d, int page, float scale, int night,
 	}
 	ctm = fz_concat(ctm, fz_translate((float)-x, (float)-y));
 
-	if (fmt == PB_FMT_XRGB8888)
+	if (fmt == DB_FMT_XRGB8888)
 	{
 		if (((uintptr_t)dst & 3) || (pitch & 3) || pitch < w * 4)
 		{
@@ -546,13 +678,13 @@ int pb_render(pb_doc *d, int page, float scale, int night,
 	}
 	if (!ok)
 		return -1;
-	if (fmt == PB_FMT_RGB565)
+	if (fmt == DB_FMT_RGB565)
 		bgra_to_565(buf, bpitch, dst, pitch, w, h);
 	return 0;
 }
 
 
-int pb_export_image(pb_doc *d, int page, int max_w, int max_h, const char *path)
+int db_export_image(db_doc *d, int page, int max_w, int max_h, const char *path)
 {
 	fz_context *ctx;
 	fz_matrix ctm;
@@ -565,18 +697,18 @@ int pb_export_image(pb_doc *d, int page, int max_w, int max_h, const char *path)
 	int saved_errno;
 
 	if (!d)
-		return PB_EXPORT_RENDER_FAILED;
+		return DB_EXPORT_RENDER_FAILED;
 	d->last_error[0] = 0;
 	if (!path || !*path || max_w <= 0 || max_h <= 0
 		|| snprintf(part, sizeof(part), "%s.part", path) >= (int)sizeof(part))
 	{
 		set_error(d, "invalid export path or size");
-		return PB_EXPORT_RENDER_FAILED;
+		return DB_EXPORT_RENDER_FAILED;
 	}
 	/* Remove an abandoned temporary file from an earlier interrupted export. */
 	unlink(part);
 	if (ensure_page(d, page))
-		return PB_EXPORT_RENDER_FAILED;
+		return DB_EXPORT_RENDER_FAILED;
 	ctx = d->ctx;
 	sx = (float)max_w / (d->bounds.x1 - d->bounds.x0);
 	sy = (float)max_h / (d->bounds.y1 - d->bounds.y0);
@@ -588,7 +720,7 @@ int pb_export_image(pb_doc *d, int page, int max_w, int max_h, const char *path)
 	fz_var(rendered);
 	fz_try(ctx)
 	{
-		/* RGB without alpha: PNG output does not use pb_render's BGR scratch format. */
+		/* RGB without alpha: PNG output does not use db_render's BGR scratch format. */
 		pix = fz_new_pixmap(ctx, fz_device_rgb(ctx), W, H, NULL, 0);
 		fz_clear_pixmap_with_value(ctx, pix, 0xff);	/* opaque white paper */
 		dev = fz_new_draw_device(ctx, fz_identity, pix);
@@ -613,19 +745,19 @@ int pb_export_image(pb_doc *d, int page, int max_w, int max_h, const char *path)
 	if (!ok)
 	{
 		unlink(part);
-		return rendered ? PB_EXPORT_WRITE_FAILED : PB_EXPORT_RENDER_FAILED;
+		return rendered ? DB_EXPORT_WRITE_FAILED : DB_EXPORT_RENDER_FAILED;
 	}
 	if (rename(part, path))
 	{
 		saved_errno = errno;
 		set_error(d, strerror(saved_errno));
 		unlink(part);
-		return PB_EXPORT_WRITE_FAILED;
+		return DB_EXPORT_WRITE_FAILED;
 	}
-	return PB_EXPORT_OK;
+	return DB_EXPORT_OK;
 }
 
-int pb_search(pb_doc *d, int pageno, const char *needle, pb_rect *out, int max)
+int db_search(db_doc *d, int pageno, const char *needle, db_rect *out, int max)
 {
 	fz_context *ctx;
 	fz_page *page = NULL;
@@ -644,7 +776,7 @@ int pb_search(pb_doc *d, int pageno, const char *needle, pb_rect *out, int max)
 	{
 		page = fz_load_page(ctx, d->doc, pageno);
 		b = fz_bound_page(ctx, page);
-#if PB_SEARCH_HAS_MARK
+#if DB_SEARCH_HAS_MARK
 		n = fz_search_page(ctx, page, needle, NULL, q, max);
 #else
 		n = fz_search_page(ctx, page, needle, q, max);
@@ -668,14 +800,14 @@ int pb_search(pb_doc *d, int pageno, const char *needle, pb_rect *out, int max)
 
 /* ---- outline ---- */
 
-typedef struct { pb_outline_item *v; int n, cap; } vec_t;
+typedef struct { db_outline_item *v; int n, cap; } vec_t;
 
-static int vec_push(vec_t *v, const pb_outline_item *it)
+static int vec_push(vec_t *v, const db_outline_item *it)
 {
 	if (v->n == v->cap)
 	{
 		int nc = v->cap ? v->cap * 2 : 64;
-		pb_outline_item *nv = realloc(v->v, sizeof(*nv) * (size_t)nc);
+		db_outline_item *nv = realloc(v->v, sizeof(*nv) * (size_t)nc);
 		if (!nv)
 			return -1;
 		v->v = nv;
@@ -685,7 +817,7 @@ static int vec_push(vec_t *v, const pb_outline_item *it)
 	return 0;
 }
 
-static int resolve_page(pb_doc *d, const char *uri)
+static int resolve_page(db_doc *d, const char *uri)
 {
 	fz_context *ctx = d->ctx;
 	int pg = -1;
@@ -703,11 +835,11 @@ static int resolve_page(pb_doc *d, const char *uri)
 	return pg;
 }
 
-static int walk(pb_doc *d, fz_outline *o, int level, vec_t *v)
+static int walk(db_doc *d, fz_outline *o, int level, vec_t *v)
 {
 	for (; o; o = o->next)
 	{
-		pb_outline_item it;
+		db_outline_item it;
 		it.title = strdup(o->title ? o->title : "");
 		it.page = resolve_page(d, o->uri);
 		it.level = level;
@@ -724,7 +856,7 @@ static int walk(pb_doc *d, fz_outline *o, int level, vec_t *v)
 	return 0;
 }
 
-int pb_outline_load(pb_doc *d, pb_outline_item **items)
+int db_outline_load(db_doc *d, db_outline_item **items)
 {
 	fz_context *ctx;
 	fz_outline *o = NULL;
@@ -744,7 +876,7 @@ int pb_outline_load(pb_doc *d, pb_outline_item **items)
 		return 0;
 	if (walk(d, o, 0, &v))
 	{
-		pb_outline_free(v.v, v.n);
+		db_outline_free(v.v, v.n);
 		fz_drop_outline(ctx, o);
 		return 0;
 	}
@@ -753,7 +885,7 @@ int pb_outline_load(pb_doc *d, pb_outline_item **items)
 	return v.n;
 }
 
-void pb_outline_free(pb_outline_item *items, int count)
+void db_outline_free(db_outline_item *items, int count)
 {
 	int i;
 	for (i = 0; i < count; i++)

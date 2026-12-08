@@ -133,7 +133,7 @@ Launch MuGreen2 with `MUGREEN2_USER_CSS=/path/to/reader.css`. The stylesheet is 
    ARCH=aarch64 ./build-mupdf.sh
    ```
 
-   For 32-bit hard-float ARM, use `ARCH=armhf` with a suitable hard-float compiler prefix, such as `arm-linux-gnueabihf-`. The script selects an ARMHF compiler prefix by default for this target. For a native build, run `ARCH=native ./build-mupdf.sh`; it uses the host compiler without a sysroot. Build libarchive first for the same architecture: `build-mupdf.sh` enables MuPDF's `archive=yes` integration and explicitly supplies the matching target headers and static library.
+   For 32-bit hard-float ARM, use `ARCH=armhf` with a suitable hard-float compiler prefix, such as `arm-linux-gnueabihf-`. The script selects an ARMHF compiler prefix by default for this target. For a native build, run `ARCH=native ./build-mupdf.sh`; it uses the host compiler without a sysroot. Build libarchive first for the same architecture: `build-mupdf.sh` enables MuPDF's `archive=yes` integration and explicitly supplies the matching target headers and static library. The MuPDF 1.24.11 integration is patched to register only ZIP, RAR, and RAR5 archive formats instead of every format supported by libarchive; its generic decompression-filter support is retained.
 
    By default, the installed headers and libraries are kept separately in `mupdf/aarch64/`, `mupdf/armhf/`, and `mupdf/native/`. Building one architecture therefore won't overwrite another architecture's installed Mudocument files. Set `MUPDF_PREFIX` to override the MuPDF install location. `PREFIX` is reserved for the application install target in the Makefile.
 

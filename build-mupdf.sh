@@ -1,6 +1,7 @@
 #!/bin/sh
 # Build a trimmed static MuPDF for AArch64, ARMHF, or the native host.
 set -eu
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MUPDF_VER=${MUPDF_VER:-1.24.11}
 ARCH=${ARCH:-aarch64}
 case "$ARCH" in
@@ -100,6 +101,25 @@ if [ ! -d "mupdf-$MUPDF_VER-source" ]; then
  tar xzf "$ARCHIVE"
 fi
 cd "mupdf-$MUPDF_VER-source"
+case "$MUPDF_VER" in
+ 1.24.11)
+  PATCH_FILE="$SCRIPT_DIR/patches/mupdf-1.24.11-libarchive-formats.patch"
+  if grep -q 'archive_read_support_format_all(arch->archive)' source/fitz/unlibarchive.c; then
+   patch --batch --forward -p1 < "$PATCH_FILE"
+  elif grep -q 'archive_read_support_format_zip(arch->archive)' source/fitz/unlibarchive.c &&
+       grep -q 'archive_read_support_format_rar(arch->archive)' source/fitz/unlibarchive.c &&
+       grep -q 'archive_read_support_format_rar5(arch->archive)' source/fitz/unlibarchive.c &&
+       ! grep -q 'archive_read_support_format_all(arch->archive)' source/fitz/unlibarchive.c; then
+   echo "MuPDF libarchive format limitation already applied."
+  else
+   echo "Cannot safely apply the MuGreen2 libarchive format patch to this MuPDF source tree." >&2
+   exit 1
+  fi
+  ;;
+ *)
+  echo "NOTE: libarchive format trimming is maintained for MuPDF 1.24.11 only." >&2
+  ;;
+esac
 FEATURES="-DHAVE_LIBARCHIVE -DFZ_ENABLE_XPS=0 -DFZ_ENABLE_SVG=1 -DFZ_ENABLE_CBZ=1 -DFZ_ENABLE_IMG=1 -DFZ_ENABLE_HTML=1 -DFZ_ENABLE_EPUB=1 -DFZ_ENABLE_JS=0 -DFZ_ENABLE_ICC=0 -DFZ_ENABLE_OCR_OUTPUT=0 -DFZ_ENABLE_ODT_OUTPUT=0 -DFZ_ENABLE_DOCX_OUTPUT=0"
 FONTS="-DTOFU -DTOFU_CJK -DTOFU_EMOJI -DTOFU_HISTORIC -DTOFU_SYMBOL"
 OPT="-O2 -ffunction-sections -fdata-sections $ARCHFLAGS"

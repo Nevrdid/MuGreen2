@@ -397,8 +397,7 @@ static const unsigned char bitmap_font[][7] = {
 	{0x00,0x00,0x1F,0x00,0x1F,0x00,0x00}, // 61: =
 	{0x08,0x04,0x02,0x01,0x02,0x04,0x08}, // 62: >
 	{0x0E,0x11,0x01,0x02,0x04,0x00,0x04}, // 63: ?
-	{0x0E,0x11,0x17,0x15,0x17,0x10,0x0E}, // 64: @
-	{0x0E,0x11,0x11,0x1F,0x11,0x11,0x11}, // 65: A
+	{0x0E,0x11,0x17,0x15,0x17,0x10,0x0E}, // 64: @	{0x0E,0x11,0x11,0x1F,0x11,0x11,0x11}, // 65: A
 	{0x1E,0x11,0x11,0x1E,0x11,0x11,0x1E}, // 66: B	{0x0E,0x11,0x10,0x10,0x10,0x11,0x0E}, // 67: C
 	{0x1E,0x11,0x11,0x11,0x11,0x11,0x1E}, // 68: D
 	{0x1F,0x10,0x10,0x1E,0x10,0x10,0x1F}, // 69: E
@@ -797,8 +796,7 @@ static void FlushUIText(SDL_Surface *display, db_doc *doc)
 		}
 		if (out != i) g_pending_ui_text[out] = g_pending_ui_text[i];
 		out++;
-	}
-	g_pending_ui_text_count = out;
+	}	g_pending_ui_text_count = out;
 }
 
 void DrawString(SDL_Surface *display, int x, int y, const char *str, Uint32 color)
@@ -1197,8 +1195,7 @@ static int ApplyHeldZoom(ErmReader_RTD *rtd, SDL_Surface *display, Uint8 button)
 	return 0;
 }
 
-static void StopHeldZoom(void)
-{
+static void StopHeldZoom(void){
 	g_zoom_button = -1;
 	g_zoom_repeated = false;
 	g_zoom_next = 0;
@@ -1214,7 +1211,8 @@ static int IsDpadButton(Uint8 button)
 static Uint8 MapControllerButton(ErmReader_RTD *rtd, Uint8 button)
 {
 	int rotation = ErmReader_IsDocValid(rtd) ? (rtd->doc->rotation & 3) : 0;
-	int face_rotation = rtd->face_buttons_rotate ? rotation : 0;	int dpad_rotation = g_select_button_held ? face_rotation : rotation;
+	int face_rotation = rtd->face_buttons_rotate ? rotation : 0;
+	int dpad_rotation = g_select_button_held ? face_rotation : rotation;
 
 	if (rtd->xbox_layout)
 	{
@@ -1997,8 +1995,7 @@ static int RenderLogicalPDFPage(ErmReader_RTD *rtd, SDL_Surface *display, int *f
 render_error:
 	{
 		SDL_Rect failed = { 0, 0, display->w, display->h };
-		SDL_FillRect(display, &failed, SDL_MapRGB(display->format, 0x28, 0x18, 0x18));
-		DrawString(display, 8, 8, "Page cannot be rendered",
+		SDL_FillRect(display, &failed, SDL_MapRGB(display->format, 0x28, 0x18, 0x18));		DrawString(display, 8, 8, "Page cannot be rendered",
 			SDL_MapRGB(display->format, 0xFF, 0x80, 0x80));
 		if (error) {
 			SDL_SetClipRect(display, &failed);
@@ -2398,7 +2395,6 @@ static void RenderHelpContent(SDL_Surface *display, ErmReader_RTD *rtd)
 		"Controls  (B / Start: close)", 0xFF, 0xFF, 0xCC);
 	DrawUtf8(display, x0, 44, panel_extent - 8, line_h,
 		"Up/Down: select   Left/Right: fold   L1/R1: width", 0x80, 0x80, 0x90);
-
 	visible = (display->h - y0 - 8) / visual_line_h;
 	if (visible < 1) visible = 1;
 	count = HelpVisibleLineCount();
@@ -2411,7 +2407,8 @@ static void RenderHelpContent(SDL_Surface *display, ErmReader_RTD *rtd)
 
 	for (i = 0; i < visible && g_help_scroll + i < count; i++)
 	{
-		int source_line = HelpLineAtVisibleIndex(g_help_scroll + i);		int y = y0 + i * line_h;
+		int source_line = HelpLineAtVisibleIndex(g_help_scroll + i);
+		int y = y0 + i * line_h;
 		int section;
 		const char *line;
 		char display_line[256];
@@ -2797,8 +2794,7 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 			}
 			else if (g_state == TOC)
 				TOCStepSel(g_list_nav_dir);
-			else if (g_state == HELP)
-				HelpStepSelection(g_list_nav_dir, display->h);
+			else if (g_state == HELP)				HelpStepSelection(g_list_nav_dir, display->h);
 			g_list_nav_next = SDL_GetTicks() + LIST_NAV_RATE_MS;
 			flags |= FLAG_RENDER;
 		}

@@ -224,15 +224,12 @@ static char *SkipSpace( char *p )
 	return p;
 }
 
-/* Parse supported document-state formats strictly, including the previous v3 format. */
-/* Parse version 3 (page + view state) and version 4 (page + saved
- * page count + view state). Version 4 lets reflowable documents restore an
- * approximate reading position when the viewport changes pagination. */
-static bool ParseDocumentState(char *line, bool has_page_count, int *page,
-    int *saved_page_count, double *scale, int *x, int *y, int *rotation, int *fit)
+/* Parse the current version-4 state format strictly. */
+static bool ParseDocumentState(char *line, int *page, int *saved_page_count,
+    double *scale, int *x, int *y, int *rotation, int *fit)
 {
     char *p = line, *end;
-    long page_value, count_value = 0, values[4];
+    long page_value, count_value, values[4];
     double d;
     int i;
 
@@ -242,13 +239,11 @@ static bool ParseDocumentState(char *line, bool has_page_count, int *page,
     if (end == p || errno == ERANGE || page_value < INT_MIN || page_value > INT_MAX)
         return false;
     p = SkipSpace(end);
-    if (has_page_count) {
-        errno = 0;
-        count_value = strtol(p, &end, 10);
-        if (end == p || errno == ERANGE || count_value < 1 || count_value > INT_MAX)
-            return false;
-        p = SkipSpace(end);
-    }
+    errno = 0;
+    count_value = strtol(p, &end, 10);
+    if (end == p || errno == ERANGE || count_value < 1 || count_value > INT_MAX)
+        return false;
+    p = SkipSpace(end);
     errno = 0;
     d = strtod(p, &end);
     if (end == p || errno == ERANGE || !isfinite(d))
@@ -280,7 +275,7 @@ static bool LoadDocumentState(ErmReader_Document *doc)
 {
     char path[PATH_MAX + 64], saved_uri[8192], line[512];
     FILE *file;
-    int page, saved_page_count, x, y, rotation, fit, version;
+    int page, saved_page_count, x, y, rotation, fit;
     double scale;
 
     if (!DocumentStatePath(doc->uri, path, sizeof(path)))
@@ -292,11 +287,7 @@ static bool LoadDocumentState(ErmReader_Document *doc)
         fclose(file);
         return false;
     }
-    if (!strcmp(line, "ERMREADER 4\n"))
-        version = 4;
-    else if (!strcmp(line, "ERMREADER 3\n"))
-        version = 3;
-    else {
+    if (strcmp(line, "ERMREADER 4\n")) {
         fclose(file);
         return false;
     }
@@ -312,34 +303,31 @@ static bool LoadDocumentState(ErmReader_Document *doc)
     saved_uri[strcspn(saved_uri, "\r\n")] = 0;
     if (strcmp(saved_uri, doc->uri) || !fgets(line, sizeof(line), file)
         || (!strchr(line, '\n') && !feof(file))
-        || !ParseDocumentState(line, version >= 4, &page, &saved_page_count,
+        || !ParseDocumentState(line, &page, &saved_page_count,
             &scale, &x, &y, &rotation, &fit)
         || fgetc(file) != EOF || ferror(file)) {
         fclose(file);
         return false;
     }
     fclose(file);
-    if (page < 1 || (version == 3 && page > doc->page_count)
-        || (version >= 4 && page > saved_page_count)
+    if (page < 1 || page > saved_page_count
         || scale <= 0 || rotation < 0 || rotation > 3
         || fit < NATURAL || fit > PAGE)
         return false;
 
-    if (version >= 4) {
-        /* Keep the raw saved progress for the first real viewport layout.
-         * The existing proportional mapping remains useful for fixed-layout
-         * documents and as a safe pre-layout fallback. */
-        doc->restore_progress = saved_page_count <= 1 ? 0.0
-            : (double)(page - 1) / (double)(saved_page_count - 1);
-        doc->has_restore_progress = true;
-        if (saved_page_count <= 1 || doc->page_count <= 1)
-            page = 1;
-        else
-            page = 1 + (int)(((long long)(page - 1) * (doc->page_count - 1)
-                + (saved_page_count - 1) / 2) / (saved_page_count - 1));
-        if (page > doc->page_count)
-            page = doc->page_count;
-    }
+    /* Keep the raw saved progress for the first real viewport layout.
+     * The existing proportional mapping remains useful for fixed-layout
+     * documents and as a safe pre-layout fallback. */
+    doc->restore_progress = saved_page_count <= 1 ? 0.0
+        : (double)(page - 1) / (double)(saved_page_count - 1);
+    doc->has_restore_progress = true;
+    if (saved_page_count <= 1 || doc->page_count <= 1)
+        page = 1;
+    else
+        page = 1 + (int)(((long long)(page - 1) * (doc->page_count - 1)
+            + (saved_page_count - 1) / 2) / (saved_page_count - 1));
+    if (page > doc->page_count)
+        page = doc->page_count;
     doc->page_cur = page - 1;
     doc->finescale = ClampFineScale(scale);
     doc->xoffset = x < 0 ? 0 : x;
@@ -557,7 +545,9 @@ db_open_result ErmReader_Open( ErmReader_RTD *rtd, const char *filename, char *m
 	doc->fit_method = rtd->fit_method;
 	doc->finescale = 1;
 	RestoreLastPage( doc );
-	/* Command-line reader rotation takes precedence over saved document state. */
+	/* Explicit command-line fit and rotation take precedence over saved state. */
+	if (rtd->fit_method_set)
+		doc->fit_method = rtd->fit_method;
 	if (rtd->startup_rotation_set) {
 		doc->rotation = ((rtd->startup_rotation % 4) + 4) % 4;
 		doc->xoffset = 0;
@@ -658,7 +648,7 @@ void	ErmReader_LoadSettings( ErmReader_RTD *rtd )
 		(void)ParseBooleanSetting( line, "spread_vertical=", &spread_vertical );
 		(void)ParseBooleanSetting( line, "cover_page_offset=", &cover_page_offset );
 		(void)ParseBooleanSetting( line, "xbox_layout=", &rtd->xbox_layout );
-		(void)ParseBooleanSetting( line, "controls_rotate=", &rtd->controls_rotate );
+		(void)ParseBooleanSetting( line, "face_buttons_rotate=", &rtd->face_buttons_rotate );
 	}
 	
 	fclose( file );
@@ -671,17 +661,22 @@ void	ErmReader_LoadSettings( ErmReader_RTD *rtd )
 void	ErmReader_SaveSettings( ErmReader_RTD *rtd )
 {
 	char	*path = SettingsPath();
-	char	content[128];
+	char	content[256];
 	
 	if (!rtd || !path)
 		return;
 	
-	snprintf( content, sizeof( content ), "night=%d\nright_to_left=%d\nside_by_side=%d\nspread_vertical=%d\ncover_page_offset=%d\nxbox_layout=%d\ncontrols_rotate=%d\n",
-		rtd->night ? 1 : 0, rtd->right_to_left ? 1 : 0,
-		rtd->side_by_side ? 1 : 0, rtd->spread_vertical ? 1 : 0,
-		rtd->cover_page_offset ? 1 : 0,
-		rtd->xbox_layout ? 1 : 0, rtd->controls_rotate ? 1 : 0 );
-	AtomicWriteText( path, content );
+	{
+		int written = snprintf(content, sizeof(content),
+			"night=%d\nright_to_left=%d\nside_by_side=%d\nspread_vertical=%d\ncover_page_offset=%d\nxbox_layout=%d\nface_buttons_rotate=%d\n",
+			rtd->night ? 1 : 0, rtd->right_to_left ? 1 : 0,
+			rtd->side_by_side ? 1 : 0, rtd->spread_vertical ? 1 : 0,
+			rtd->cover_page_offset ? 1 : 0,
+			rtd->xbox_layout ? 1 : 0, rtd->face_buttons_rotate ? 1 : 0);
+		if (written < 0 || (size_t)written >= sizeof(content))
+			return;
+	}
+	AtomicWriteText(path, content);
 	return;
 }
 

@@ -41,60 +41,97 @@ static char *decode_utf16(const unsigned char *p, size_t n)
     return s;
 }
 
+static int read_at(FILE *fp, uint32_t offset, void *buffer, size_t size)
+{
+    if (offset > (uint32_t)LONG_MAX || fseek(fp, (long)offset, SEEK_SET))
+        return -1;
+    return fread(buffer, 1, size, fp) == size ? 0 : -1;
+}
+
 static char *read_family(const char *path, int *weight, int *italic)
 {
     FILE *fp = fopen(path, "rb");
-    unsigned char *b = NULL;
+    unsigned char header[12], os2[64], *directory = NULL, *name = NULL;
     long len;
     uint32_t name_off = 0, name_len = 0, os2_off = 0, os2_len = 0;
     unsigned tables, i, records, strings;
     char *family = NULL;
+
     if (!fp) return NULL;
-    if (fseek(fp, 0, SEEK_END) || (len = ftell(fp)) < 12 || len > 64 * 1024 * 1024) { fclose(fp); return NULL; }
-    rewind(fp); b = malloc((size_t)len);
-    if (!b) { fclose(fp); return NULL; }
-    if (fread(b, 1, (size_t)len, fp) != (size_t)len) { free(b); fclose(fp); return NULL; }
-    fclose(fp);
-    tables = rd16(b + 4);
-    if (tables > 256 || 12u + tables * 16u > (uint32_t)len) goto done;
-    for (i = 0; i < tables; i++) {
-        const unsigned char *t = b + 12 + i * 16;
-        uint32_t off = rd32(t + 8), size = rd32(t + 12);
-        if (off > (uint32_t)len || size > (uint32_t)len - off) continue;
-        if (!memcmp(t, "name", 4)) { name_off = off; name_len = size; }
-        if (!memcmp(t, "OS/2", 4)) { os2_off = off; os2_len = size; }
+    if (fseek(fp, 0, SEEK_END) || (len = ftell(fp)) < 12
+        || len > 64 * 1024 * 1024 || read_at(fp, 0, header, sizeof(header)))
+        goto done;
+    tables = rd16(header + 4);
+    if (tables > 256 || 12u + tables * 16u > (uint32_t)len)
+        goto done;
+    if (tables) {
+        directory = malloc((size_t)tables * 16);
+        if (!directory || read_at(fp, 12, directory, (size_t)tables * 16))
+            goto done;
     }
-    if (!name_off || name_len < 6) goto done;
-    records = rd16(b + name_off + 2);
-    strings = name_off + rd16(b + name_off + 4);
-    if (records > 4096 || 6u + records * 12u > name_len ||
-        strings > name_off + name_len || strings > (uint32_t)len) goto done;
+    for (i = 0; i < tables; i++) {
+        const unsigned char *t = directory + i * 16;
+        uint32_t off = rd32(t + 8), size = rd32(t + 12);
+        if (off > (uint32_t)len || size > (uint32_t)len - off)
+            continue;
+        if (!memcmp(t, "name", 4)) { name_off = off; name_len = size; }
+        else if (!memcmp(t, "OS/2", 4)) { os2_off = off; os2_len = size; }
+    }
+    if (!name_off || name_len < 6 || name_len > (uint32_t)len)
+        goto done;
+    name = malloc(name_len);
+    if (!name || read_at(fp, name_off, name, name_len))
+        goto done;
+    records = rd16(name + 2);
+    strings = rd16(name + 4);
+    if (records > 4096 || 6u + records * 12u > name_len || strings > name_len)
+        goto done;
     for (i = 0; i < records; i++) {
-        const unsigned char *r = b + name_off + 6 + i * 12;
+        const unsigned char *r = name + 6 + i * 12;
         unsigned platform = rd16(r), lang = rd16(r + 4), id = rd16(r + 6);
         unsigned size = rd16(r + 8), off = rd16(r + 10);
         char *candidate = NULL;
         if (id != 16 && id != 1) continue;
-        if (strings + off > name_off + name_len || size > name_off + name_len - (strings + off) ||
-            strings + off > (uint32_t)len || size > (uint32_t)len - (strings + off)) continue;
-        if (platform == 0 || platform == 3) candidate = decode_utf16(b + strings + off, size);
+        if (off > name_len - strings || size > name_len - strings - off)
+            continue;
+        if (platform == 0 || platform == 3)
+            candidate = decode_utf16(name + strings + off, size);
         else if (platform == 1) {
-            size_t k; candidate = malloc(size + 1);
-            if (candidate) { for (k = 0; k < size; k++) candidate[k] = b[strings + off + k] >= 32 && b[strings + off + k] < 127 ? b[strings + off + k] : ' '; candidate[size] = 0; }
+            size_t k;
+            candidate = malloc(size + 1);
+            if (candidate) {
+                for (k = 0; k < size; k++)
+                    candidate[k] = name[strings + off + k] >= 32
+                        && name[strings + off + k] < 127
+                        ? name[strings + off + k] : ' ';
+                candidate[size] = 0;
+            }
         }
         if (!candidate || !*candidate) { free(candidate); continue; }
-        if (id == 16 && (platform == 0 || platform == 3) && (lang == 0x0409 || lang == 0)) { free(family); family = candidate; break; }
-        if (!family) family = candidate; else free(candidate);
+        if (id == 16 && (platform == 0 || platform == 3)
+            && (lang == 0x0409 || lang == 0)) {
+            free(family);
+            family = candidate;
+            break;
+        }
+        if (!family) family = candidate;
+        else free(candidate);
     }
     if (family) {
-        *weight = 400; *italic = 0;
-        if (os2_len >= 64) { unsigned w = rd16(b + os2_off + 4), fs = rd16(b + os2_off + 62); if (w >= 100 && w <= 900) *weight = (int)w; if (fs & 1) *italic = 1; }
+        *weight = 400;
+        *italic = 0;
+        if (os2_len >= sizeof(os2) && read_at(fp, os2_off, os2, sizeof(os2)) == 0) {
+            unsigned w = rd16(os2 + 4), fs = rd16(os2 + 62);
+            if (w >= 100 && w <= 900) *weight = (int)w;
+            if (fs & 1) *italic = 1;
+        }
     }
 done:
-    free(b);
+    free(name);
+    free(directory);
+    fclose(fp);
     return family;
 }
-
 static int add_file(const char *path)
 {
     int weight = 400, italic = 0;

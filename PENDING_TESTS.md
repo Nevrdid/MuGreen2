@@ -24,7 +24,7 @@ A code review or commit is not a build/device test. Record failures only while t
 ### Persistence
 
 - [ ] Verify state saving after normal exit and forced termination during/after the debounce and atomic-write window.
-- [ ] Verify `controls_rotate` defaults to `0`, is saved as `1` after a launch with `-control-rotation`, and is restored on the next launch; verify `-control-rotation=false` overrides a saved `1`, then persists `0` on exit; verify bare `-control-rotation` and `-control-rotation=true` both enable it, while invalid boolean values are rejected. Confirm older settings files without the key retain the default `0`.
+- [ ] Verify `face_buttons_rotate` defaults to `0`, is saved as `1` after a launch with `-face-button-rotation`, and is restored on the next launch; verify `-face-button-rotation=false` overrides a saved `1`, then persists `0` on exit; verify bare `-face-button-rotation` and `-face-button-rotation=true` both enable it, while invalid boolean values are rejected. Confirm older settings files without the key retain the default `0`.
 - [ ] Verify Select+X toggles the cover-page offset, resets spread positioning, persists the setting across launches, and leaves normal X zoom unchanged when Select is not held.
 
 ### SDL controller mappings
@@ -35,6 +35,15 @@ A code review or commit is not a build/device test. Record failures only while t
 
 ## Phase 3 — Reading and navigation
 
+### Controller input consistency
+
+- [ ] Verify X/Y short-press zoom, hold-repeat timing, and release behaviour; pressing Select cancels pending zoom without a delayed repeat.
+- [ ] While X/Y is held, open the TOC or Help; verify pending zoom is cancelled and does not resume when the overlay closes.
+- [ ] Verify L1/R1 are previous/next at 0° and 90°, next/previous at 180° and 270°, independent of face-button rotation; verify RTL reverses each mapping.
+
+- [ ] Verify D-pad scrolling/navigation and Select+D-pad chords follow reader orientation at all four rotations with face-button rotation both disabled and enabled.
+- [ ] Verify ABXY and Select+ABXY bindings stay physical with face-button rotation disabled and rotate with it enabled.
+
 ### Exit binding
 
 - [ ] Verify standalone B exits the reader from normal reading but closes TOC and Help; A selects a TOC entry and does not dismiss Help; Select+B still toggles night mode while reading; Start still opens/closes the TOC; and Guide remains an optional exit control.
@@ -42,10 +51,9 @@ A code review or commit is not a build/device test. Record failures only while t
 ### Table of contents
 
 - [ ] Build the current TOC changes.
-- [ ] With a PDF containing an outline, test D-pad selection, expand/collapse, and hold-repeat at 0°, 90°, 180°, and 270° with the default control rotation disabled; D-pad directions should remain physical while the panel remains rotated.
-- [ ] Repeat TOC navigation at all four rotations with `-control-rotation`; controller directions should rotate with the reader.
+- [ ] With a PDF containing an outline, test D-pad selection, expand/collapse, and hold-repeat at 0°, 90°, 180°, and 270° with the default control rotation disabled; D-pad directions must still follow reader orientation.
+- [ ] Repeat TOC navigation at all four rotations with `-face-button-rotation`; D-pad behaviour must be identical with the option enabled or disabled.
 - [ ] Test TOC open/close, selection, expand/collapse, and other state transitions across rotations.
-- [ ] Disconnect or hot-plug the controller while TOC repeat is active; confirm repeat is cancelled cleanly.
 
 ## Phase 4 — Rendering and performance
 

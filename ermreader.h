@@ -66,11 +66,12 @@ typedef struct {
 	bool cover_page_offset;
 	/* Controller face-button convention; false = Nintendo, true = Xbox. */
 	bool xbox_layout;
-	/* Rotate controller directions/buttons with the reader rotation. */
-	bool controls_rotate;
+	/* Rotate face-button bindings with the reader rotation; D-pad always rotates. */
+	bool face_buttons_rotate;
 	/* Explicit command-line startup overrides; applied after restoring document state. */
 	int startup_rotation;
 	bool startup_rotation_set;
+	bool fit_method_set;
 	int display_rotation;
 } ErmReader_RTD;
 

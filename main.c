@@ -45,7 +45,7 @@ const char	*help_text =
 "    -rtl                        start in right-to-left reading order\n"
 "    -ltr                        start in left-to-right reading order\n"
 "    -controller-layout=<mode>   face buttons: xbox (default) or nintendo\n"
-"    -control-rotation[=bool]     rotate controller inputs with the reader (default: false; bare option means true)\n"
+"    -face-button-rotation[=bool]     rotate face-button actions with the reader (default: false; bare option means true)\n"
 "    -fullscreen                 to startup in fullscreen mode\n"
 "    -no-fullscreen              to startup in window mode\n"
 "    -cache=<MB>                 MuPDF store size in MiB (default: 32)\n"
@@ -207,11 +207,12 @@ int	main( int argc, char *argv[] )
 	rtd.spread_vertical = false;
 	rtd.cover_page_offset = false;
 	rtd.xbox_layout = true;
-	rtd.controls_rotate = false;
+	rtd.face_buttons_rotate = false;
 	rtd.night = false;
 	rtd.right_to_left = false;
 	rtd.startup_rotation = 0;
 	rtd.startup_rotation_set = false;
+	rtd.fit_method_set = false;
 	rtd.display_rotation = 0;
 	for (i = 1; i < argc; i++)
 	{
@@ -258,6 +259,8 @@ int	main( int argc, char *argv[] )
 				rtd.fit_method = NATURAL;
 			else
 				err = -1;
+			if (!err)
+				rtd.fit_method_set = true;
 		}
 		else if (!strncmp( opt, "rotation=", 9 ))
 		{
@@ -293,14 +296,14 @@ int	main( int argc, char *argv[] )
 			rtd.right_to_left = true;
 		else if (!strcmp( opt, "ltr" ))
 			rtd.right_to_left = false;
-		else if (!strncmp( opt, "control-rotation", 16 )
-			&& (opt[16] == '\0' || opt[16] == '='))
+		else if (!strncmp( opt, "face-button-rotation", 20 )
+			&& (opt[20] == '\0' || opt[20] == '='))
 		{
-			const char *value = opt[16] == '=' ? opt + 17 : "true";
+			const char *value = opt[20] == '=' ? opt + 21 : "true";
 			if (!strcmp( value, "true" ) || !strcmp( value, "1" ))
-				rtd.controls_rotate = true;
+				rtd.face_buttons_rotate = true;
 			else if (!strcmp( value, "false" ) || !strcmp( value, "0" ))
-				rtd.controls_rotate = false;
+				rtd.face_buttons_rotate = false;
 			else
 				err = -1;
 		}
@@ -408,18 +411,24 @@ int	main( int argc, char *argv[] )
 		}
 	}
 	
-	if (db_configure_font_dir(font_dir))
+	if (list_fonts || reading_font)
 	{
-        {
-            const char *bad_dir = font_dir ? font_dir : getenv("ERMREADER_FONT_DIR");
-            fprintf(stderr, "ermReader: cannot use font directory: %s\n",
-                bad_dir ? bad_dir : "<data directory>/fonts");
-        }
-		return ERMREADER_EXIT_USAGE;
+		if (db_configure_font_dir(font_dir))
+		{
+			const char *bad_dir = font_dir ? font_dir : getenv("ERMREADER_FONT_DIR");
+			fprintf(stderr, "ermReader: cannot use font directory: %s\n",
+				bad_dir ? bad_dir : "<data directory>/fonts");
+			return ERMREADER_EXIT_USAGE;
+		}
 	}
 
 	if (list_fonts)
 	{
+		if (db_scan_font_catalog())
+		{
+			fprintf(stderr, "ermReader: cannot scan the font directory.\n");
+			return ERMREADER_EXIT_USAGE;
+		}
 		PrintFonts();
 		return 0;
 	}

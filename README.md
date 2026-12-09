@@ -169,7 +169,7 @@ Exactly one document path is required. PDF, EPUB, TXT, CBZ, and CBR files are su
 | `-fit=none\|width\|height\|page` | Initial fit mode (default: `width`) |
 | `-step=<fraction>` | Scroll step as a fraction of the viewport (default: `0.9`, leaving 10% overlap) |
 | `-zoomstep=<fraction>` | Zoom increment above 1 (default: `1/5`, i.e. 20%) |
-| `-control-rotation[=true\|false]` | Rotate controller directions and face-button actions with the reader (default: `false`; bare `-control-rotation` means `true`) |
+| `-face-button-rotation[=true\|false]` | Rotate face-button actions with the reader (default: `false`; bare `-face-button-rotation` means `true`). D-pad and L1/R1 always follow reader orientation |
 | `-fullscreen` | Start fullscreen |
 | `-no-fullscreen` | Start windowed |
 | `-cache=<MB>` | MuPDF store size in MiB (1–1024; default: `32`) |
@@ -226,7 +226,7 @@ All dependency build scripts verify pinned SHA-256 checksums before extracting t
 
 ## Saved settings and document state
 
-Global preferences (night mode, right-to-left reading, dual-page mode, spread orientation, cover-page offset, controller face-button layout, and controller rotation) are stored in `<datadir>/settings`. Controller rotation defaults to off. `-control-rotation` (or `-control-rotation=true`) enables it; `-control-rotation=false` disables it. A bare `-control-rotation` means `true`. A supplied value overrides the saved preference for that launch, and the effective value is saved on exit. Per-document reading state is stored in `<datadir>/documents/`.
+Global preferences (night mode, right-to-left reading, dual-page mode, spread orientation, cover-page offset, controller face-button layout, and optional face-button rotation) are stored in `<datadir>/settings`. Face-button rotation defaults to off. `-face-button-rotation` (or `-face-button-rotation=true`) enables it; `-face-button-rotation=false` disables it. A bare `-face-button-rotation` means `true`. This setting affects ABXY bindings only: D-pad directions always follow reader orientation, and L1/R1 reverse at 180° and 270° (also reversed for RTL). A supplied value overrides the saved preference for that launch, and the effective value is saved on exit. Per-document reading state is stored in `<datadir>/documents/`.
 
 Set `ERMREADER_FONT_DIR` to choose an external font library without a command-line option. `-font-dir=<directory>` takes precedence over that environment variable.
 

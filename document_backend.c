@@ -48,8 +48,6 @@ static fz_context *g_ctx;
 static int   g_refs;
 static size_t g_store = 32u << 20;
 static int   g_aa = 8;
-static uint8_t *g_scratch;	/* BGRA scratch for the RGB565 path */
-static size_t g_scratch_sz;
 static char *g_reading_font;
 static char *g_font_dir;
 
@@ -64,24 +62,42 @@ static const char *builtin_css_family(const char *font)
 int db_configure_font_dir(const char *directory)
 {
     const char *chosen = directory, *env = getenv("ERMREADER_FONT_DIR");
-    char fallback[4096]; struct stat st;
+    char fallback[4096];
+    struct stat st;
+
     if (!chosen || !*chosen) {
-        if (env && *env) chosen = env;
+        if (env && *env)
+            chosen = env;
         else {
             const char *data = ErmReader_GetDataDirectory();
-            if (!data) { free(g_font_dir); g_font_dir=NULL; ermreader_font_catalog_scan(NULL); return 0; }
-            if (snprintf(fallback,sizeof(fallback),"%s/fonts",data)>=(int)sizeof(fallback)) return -1;
-            chosen=fallback;
-            if (mkdir(chosen,0700) && errno!=EEXIST) {
-                fprintf(stderr,"ermReader: warning: cannot create default font directory '%s': %s\n",chosen,strerror(errno));
-                free(g_font_dir); g_font_dir=NULL; ermreader_font_catalog_scan(NULL); return 0;
+            if (!data) {
+                free(g_font_dir);
+                g_font_dir = NULL;
+                return 0;
+            }
+            if (snprintf(fallback, sizeof(fallback), "%s/fonts", data)
+                >= (int)sizeof(fallback))
+                return -1;
+            chosen = fallback;
+            if (mkdir(chosen, 0700) && errno != EEXIST) {
+                fprintf(stderr, "ermReader: warning: cannot create default font directory '%s': %s\n",
+                    chosen, strerror(errno));
+                free(g_font_dir);
+                g_font_dir = NULL;
+                return 0;
             }
         }
     }
-    if (stat(chosen,&st) || !S_ISDIR(st.st_mode) || access(chosen,R_OK|X_OK)) return -1;
-    free(g_font_dir); g_font_dir=realpath(chosen,NULL);
-    if (!g_font_dir || ermreader_font_catalog_scan(g_font_dir)) return -1;
-    return 0;
+    if (stat(chosen, &st) || !S_ISDIR(st.st_mode) || access(chosen, R_OK | X_OK))
+        return -1;
+    free(g_font_dir);
+    g_font_dir = realpath(chosen, NULL);
+    return g_font_dir ? 0 : -1;
+}
+
+int db_scan_font_catalog(void)
+{
+    return ermreader_font_catalog_scan(g_font_dir);
 }
 void db_print_fonts(void)
 {
@@ -122,16 +138,34 @@ void db_print_fonts(void)
 
 int db_configure_font(const char *font)
 {
-    char *copy=NULL;
-    if(font && *font) {
-        if(builtin_css_family(font) || ermreader_font_catalog_has_family(font)) copy=strdup(font);
-        else {
-            struct stat st; copy=realpath(font,NULL);
-            if(!copy || stat(copy,&st) || !S_ISREG(st.st_mode) || access(copy,R_OK)) { free(copy); return -1; }
+    char *copy = NULL;
+
+    if (font && *font) {
+        struct stat st;
+        if (builtin_css_family(font)) {
+            copy = strdup(font);
+        } else {
+            copy = realpath(font, NULL);
+            if (copy) {
+                if (stat(copy, &st) || !S_ISREG(st.st_mode) || access(copy, R_OK)) {
+                    free(copy);
+                    return -1;
+                }
+            } else {
+                if (!g_font_dir && db_configure_font_dir(NULL))
+                    return -1;
+                if (ermreader_font_catalog_scan(g_font_dir)
+                    || !ermreader_font_catalog_has_family(font))
+                    return -1;
+                copy = strdup(font);
+            }
         }
-        if(!copy) return -1;
+        if (!copy)
+            return -1;
     }
-    free(g_reading_font); g_reading_font=copy; return 0;
+    free(g_reading_font);
+    g_reading_font = copy;
+    return 0;
 }
 
 /* Convert an absolute filesystem path to a file URI suitable for CSS. */
@@ -328,9 +362,6 @@ static void ctx_release(void)
 		fz_drop_context(g_ctx);
 		g_ctx = NULL;
 		g_refs = 0;
-		free(g_scratch);
-		g_scratch = NULL;
-		g_scratch_sz = 0;
 	}
 }
 
@@ -765,20 +796,6 @@ int db_device_size(db_doc *d, int page, float scale, int *w, int *h)
 	return 0;
 }
 
-static void bgra_to_565(const uint8_t *src, int sp, uint8_t *dst, int dp, int w, int h)
-{
-	int x, y;
-	for (y = 0; y < h; y++)
-	{
-		const uint32_t *s = (const uint32_t *)(src + (size_t)y * sp);
-		uint16_t *o = (uint16_t *)(dst + (size_t)y * dp);
-		for (x = 0; x < w; x++)
-		{
-			uint32_t p = s[x];
-			o[x] = (uint16_t)(((p >> 8) & 0xF800) | ((p >> 5) & 0x07E0) | ((p >> 3) & 0x001F));
-		}
-	}
-}
 
 int db_render(db_doc *d, int page, float scale, int night,
               int x, int y, int w, int h, db_format fmt, void *dst, int pitch)
@@ -810,38 +827,14 @@ int db_render(db_doc *d, int page, float scale, int night,
 	}
 	ctm = fz_concat(ctm, fz_translate((float)-x, (float)-y));
 
-	if (fmt == DB_FMT_XRGB8888)
+	if (fmt != DB_FMT_XRGB8888
+		|| ((uintptr_t)dst & 3) || (pitch & 3) || pitch < w * 4)
 	{
-		if (((uintptr_t)dst & 3) || (pitch & 3) || pitch < w * 4)
-		{
-			set_error(d, "invalid XRGB8888 destination alignment or pitch");
-			return -1;
-		}
-		buf = dst;
-		bpitch = pitch;
+		set_error(d, "invalid XRGB8888 destination format, alignment or pitch");
+		return -1;
 	}
-	else
-	{
-		size_t need = (size_t)w * h * 4;
-		if (pitch < w * 2)
-		{
-			set_error(d, "invalid RGB565 destination pitch");
-			return -1;
-		}
-		if (need > g_scratch_sz)
-		{
-			uint8_t *n = realloc(g_scratch, need);
-			if (!n)
-			{
-				set_error(d, "out of memory allocating render buffer");
-				return -1;
-			}
-			g_scratch = n;
-			g_scratch_sz = need;
-		}
-		buf = g_scratch;
-		bpitch = w * 4;
-	}
+	buf = dst;
+	bpitch = pitch;
 
 	fz_var(pix);
 	fz_var(dev);
@@ -869,8 +862,6 @@ int db_render(db_doc *d, int page, float scale, int night,
 	}
 	if (!ok)
 		return -1;
-	if (fmt == DB_FMT_RGB565)
-		bgra_to_565(buf, bpitch, dst, pitch, w, h);
 	return 0;
 }
 

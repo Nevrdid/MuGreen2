@@ -86,9 +86,12 @@ static bool	g_toc_active = false;
 /* Tap Select for help; hold it as the hotkey for reader shortcuts. */
 static bool	g_select_button_held = false;
 static bool	g_select_chord_used = false;
-/* Face-button zoom is applied on release. */
-static bool	g_x_held = false;
-static bool	g_y_held = false;
+/* Face-button zoom repeats while held; a short press still zooms once. */
+static int	g_zoom_button = -1;
+static bool	g_zoom_repeated = false;
+static Uint32	g_zoom_next = 0;
+#define ZOOM_REPEAT_DELAY_MS	300
+#define ZOOM_REPEAT_RATE_MS	100
 /* L2/R2 are optional trigger-axis bindings. */
 static bool	g_l2_held = false;
 static bool	g_r2_held = false;
@@ -121,20 +124,20 @@ static const char	*g_help_lines[] = {
 	"Game controller controls",
 	"",
 	"D-pad          Scroll / navigate; hold to repeat",
-	"A              Fit page to width / select TOC entry",
+	"A              Cycle fit: width / height / page; select TOC entry",
 	"Select+Left    Rotate clockwise",
 	"Select+Right   Rotate anti-clockwise",
 	"X / Y          Zoom in / zoom out",
-	"L1 / R1        Previous / next page",
+	"L1 / R1        Previous / next in reading order",
 	"L2 / R2        Jump -10 / +10 pages (optional)",
-	"Start          Toggle PDF table of contents",
+	"Start          Toggle table of contents",
 	"Select         Tap: help / hold: Hotkey",
 	"B              Exit reader / cancel TOC or help",
-	"Guide          Exit reader (optional)",
+	"Guide          Exit / dismiss overlay (optional)",
 	"",
-	"Hotkey shortcuts (hold Select first)",
+	"Reader shortcuts (hold Select in reading view)",
 	"",
-	"Hotkey+Up      Toggle stack axis",
+	"Hotkey+Up      Toggle spread axis (dual-page)",
 	"Hotkey+B       Toggle night mode",
 	"Hotkey+X       Toggle cover-page offset",
 	"Hotkey+L1      Toggle dual-page mode",
@@ -160,7 +163,7 @@ static const char	*g_help_lines[] = {
 	"Optional controls",
 	"",
 	"Layout: -controller-layout=nintendo|xbox",
-	"Rotate controls: -control-rotation (default: off)",
+	"Rotate face buttons: -face-button-rotation (default: off)",
 	"L2 / R2        Page jumps (if supported)",
 	"",
 	"About ermReader",
@@ -608,6 +611,70 @@ static void	RebuildTOCFlat( void )
 	return;
 }
 
+/* Select the deepest outline entry whose destination is not after the
+ * current page. Later entries win when several destinations share a page. */
+static void	FindTOCForPage( TOCNode *node, int page, TOCNode **best,
+	int *best_page, int *best_depth, int depth )
+{
+	int i;
+
+	for (i = 0; i < node->n_children; i++)
+	{
+		TOCNode *child = node->children[i];
+
+		if (child->page >= 0 && child->page <= page
+			&& (child->page > *best_page
+				|| (child->page == *best_page && depth >= *best_depth)))
+		{
+			*best = child;
+			*best_page = child->page;
+			*best_depth = depth;
+		}
+		FindTOCForPage(child, page, best, best_page, best_depth, depth + 1);
+	}
+}
+
+static int	OpenTOCPath( TOCNode *node, TOCNode *target )
+{
+	int i;
+
+	if (node == target)
+		return 1;
+	for (i = 0; i < node->n_children; i++)
+	{
+		if (OpenTOCPath(node->children[i], target))
+		{
+			node->open = true;
+			return 1;
+		}
+	}
+	return 0;
+}
+
+static void	SyncTOCToPage( int page )
+{
+	TOCNode *best = NULL;
+	int best_page = -1, best_depth = -1, i;
+
+	if (!g_toc || page < 0)
+		return;
+
+	FindTOCForPage(g_toc, page, &best, &best_page, &best_depth, 0);
+	if (!best)
+		return;
+
+	OpenTOCPath(g_toc, best);
+	RebuildTOCFlat();
+	for (i = 0; i < g_toc_count; i++)
+	{
+		if (g_toc_entries[i].node == best)
+		{
+			g_toc_sel = i;
+			return;
+		}
+	}
+}
+
 static void RenderTOCContent(SDL_Surface *display)
 {
 	SDL_Rect panel, hl;
@@ -745,6 +812,32 @@ static void	ListNavStart( Uint8 button )
 	g_list_nav_next = SDL_GetTicks() + LIST_NAV_DELAY_MS;
 }
 
+static int ApplyHeldZoom(ErmReader_RTD *rtd, SDL_Surface *display, Uint8 button)
+{
+	if (!ErmReader_IsDocValid(rtd))
+		return 0;
+	if (button == SDL_CONTROLLER_BUTTON_X)
+	{
+		if (rtd->side_by_side && rtd->doc->page_count > 1)
+			return ZoomLogicalPDFSpread(rtd, display, 1.0 / rtd->zoomstep);
+		return ZoomLogicalPDFPage(rtd, display, 1.0 / rtd->zoomstep);
+	}
+	if (button == SDL_CONTROLLER_BUTTON_Y)
+	{
+		if (rtd->side_by_side && rtd->doc->page_count > 1)
+			return ZoomLogicalPDFSpread(rtd, display, rtd->zoomstep);
+		return ZoomLogicalPDFPage(rtd, display, rtd->zoomstep);
+	}
+	return 0;
+}
+
+static void StopHeldZoom(void)
+{
+	g_zoom_button = -1;
+	g_zoom_repeated = false;
+	g_zoom_next = 0;
+}
+
 static int IsDpadButton(Uint8 button)
 {
 	return button == SDL_CONTROLLER_BUTTON_DPAD_UP || button == SDL_CONTROLLER_BUTTON_DPAD_DOWN
@@ -754,7 +847,8 @@ static int IsDpadButton(Uint8 button)
 /* Convert SDL GameController button IDs into the reader's logical controls. */
 static Uint8 MapControllerButton(ErmReader_RTD *rtd, Uint8 button)
 {
-	int rotation = (rtd->controls_rotate && ErmReader_IsDocValid(rtd)) ? (rtd->doc->rotation & 3) : 0;
+	int rotation = ErmReader_IsDocValid(rtd) ? (rtd->doc->rotation & 3) : 0;
+	int face_rotation = rtd->face_buttons_rotate ? rotation : 0;
 
 	if (rtd->xbox_layout)
 	{
@@ -764,14 +858,11 @@ static Uint8 MapControllerButton(ErmReader_RTD *rtd, Uint8 button)
 		else if (button == SDL_CONTROLLER_BUTTON_Y) button = SDL_CONTROLLER_BUTTON_X;
 	}
 
+	/* D-pad directions always follow the reader orientation. */
 	switch (rotation)
 	{
 		case 1:
 			switch (button) {
-				case SDL_CONTROLLER_BUTTON_A: button = SDL_CONTROLLER_BUTTON_X; break;
-				case SDL_CONTROLLER_BUTTON_B: button = SDL_CONTROLLER_BUTTON_A; break;
-				case SDL_CONTROLLER_BUTTON_X: button = SDL_CONTROLLER_BUTTON_Y; break;
-				case SDL_CONTROLLER_BUTTON_Y: button = SDL_CONTROLLER_BUTTON_B; break;
 				case SDL_CONTROLLER_BUTTON_DPAD_UP: button = SDL_CONTROLLER_BUTTON_DPAD_LEFT; break;
 				case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: button = SDL_CONTROLLER_BUTTON_DPAD_UP; break;
 				case SDL_CONTROLLER_BUTTON_DPAD_DOWN: button = SDL_CONTROLLER_BUTTON_DPAD_RIGHT; break;
@@ -780,10 +871,6 @@ static Uint8 MapControllerButton(ErmReader_RTD *rtd, Uint8 button)
 			break;
 		case 2:
 			switch (button) {
-				case SDL_CONTROLLER_BUTTON_A: button = SDL_CONTROLLER_BUTTON_Y; break;
-				case SDL_CONTROLLER_BUTTON_B: button = SDL_CONTROLLER_BUTTON_X; break;
-				case SDL_CONTROLLER_BUTTON_X: button = SDL_CONTROLLER_BUTTON_B; break;
-				case SDL_CONTROLLER_BUTTON_Y: button = SDL_CONTROLLER_BUTTON_A; break;
 				case SDL_CONTROLLER_BUTTON_DPAD_UP: button = SDL_CONTROLLER_BUTTON_DPAD_DOWN; break;
 				case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: button = SDL_CONTROLLER_BUTTON_DPAD_LEFT; break;
 				case SDL_CONTROLLER_BUTTON_DPAD_DOWN: button = SDL_CONTROLLER_BUTTON_DPAD_UP; break;
@@ -792,10 +879,6 @@ static Uint8 MapControllerButton(ErmReader_RTD *rtd, Uint8 button)
 			break;
 		case 3:
 			switch (button) {
-				case SDL_CONTROLLER_BUTTON_A: button = SDL_CONTROLLER_BUTTON_B; break;
-				case SDL_CONTROLLER_BUTTON_B: button = SDL_CONTROLLER_BUTTON_Y; break;
-				case SDL_CONTROLLER_BUTTON_X: button = SDL_CONTROLLER_BUTTON_A; break;
-				case SDL_CONTROLLER_BUTTON_Y: button = SDL_CONTROLLER_BUTTON_X; break;
 				case SDL_CONTROLLER_BUTTON_DPAD_UP: button = SDL_CONTROLLER_BUTTON_DPAD_RIGHT; break;
 				case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: button = SDL_CONTROLLER_BUTTON_DPAD_DOWN; break;
 				case SDL_CONTROLLER_BUTTON_DPAD_DOWN: button = SDL_CONTROLLER_BUTTON_DPAD_LEFT; break;
@@ -806,9 +889,39 @@ static Uint8 MapControllerButton(ErmReader_RTD *rtd, Uint8 button)
 			break;
 	}
 
+	/* Face-button bindings rotate only when explicitly enabled. */
+	switch (face_rotation)
+	{
+		case 1:
+			switch (button) {
+				case SDL_CONTROLLER_BUTTON_A: button = SDL_CONTROLLER_BUTTON_X; break;
+				case SDL_CONTROLLER_BUTTON_B: button = SDL_CONTROLLER_BUTTON_A; break;
+				case SDL_CONTROLLER_BUTTON_X: button = SDL_CONTROLLER_BUTTON_Y; break;
+				case SDL_CONTROLLER_BUTTON_Y: button = SDL_CONTROLLER_BUTTON_B; break;
+			}
+			break;
+		case 2:
+			switch (button) {
+				case SDL_CONTROLLER_BUTTON_A: button = SDL_CONTROLLER_BUTTON_Y; break;
+				case SDL_CONTROLLER_BUTTON_B: button = SDL_CONTROLLER_BUTTON_X; break;
+				case SDL_CONTROLLER_BUTTON_X: button = SDL_CONTROLLER_BUTTON_B; break;
+				case SDL_CONTROLLER_BUTTON_Y: button = SDL_CONTROLLER_BUTTON_A; break;
+			}
+			break;
+		case 3:
+			switch (button) {
+				case SDL_CONTROLLER_BUTTON_A: button = SDL_CONTROLLER_BUTTON_B; break;
+				case SDL_CONTROLLER_BUTTON_B: button = SDL_CONTROLLER_BUTTON_Y; break;
+				case SDL_CONTROLLER_BUTTON_X: button = SDL_CONTROLLER_BUTTON_A; break;
+				case SDL_CONTROLLER_BUTTON_Y: button = SDL_CONTROLLER_BUTTON_X; break;
+			}
+			break;
+		default:
+			break;
+	}
+
 	return button;
 }
-
 static void	TOCStepSel( int dir )
 {
 	if (g_toc_count <= 0)
@@ -913,13 +1026,13 @@ static int LogicalPDFPageDelta(ErmReader_RTD *rtd, Uint8 button)
 			return 0;
 	}
 
-	/* D-pad directions are already logical after rotation mapping.
-	 * Up always moves to the previous document page and Down to the next,
-	 * regardless of reading direction. RTL reverses only horizontal
-	 * page progression. This affects page turns at an edge, not panning. */
+	/* D-pad directions have already been rotated into reader coordinates.
+	 * L1/R1 reverse at 180/270 degrees; RTL reverses page progression for
+	 * both shoulder and horizontal D-pad page turns. This affects page turns
+	 * at an edge, not panning. */
 	if (button == SDL_CONTROLLER_BUTTON_LEFTSHOULDER
 		|| button == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER) {
-		if ((doc->rotation & 3) == 1 || (doc->rotation & 3) == 2)
+		if ((doc->rotation & 3) >= 2)
 			page_delta = -page_delta;
 		if (rtd->right_to_left)
 			page_delta = -page_delta;
@@ -1065,7 +1178,7 @@ static int ZoomLogicalPDFPage(ErmReader_RTD *rtd, SDL_Surface *display, double f
 	ErmReader_Document *doc = rtd->doc;
 	double base_scale, old_scale, new_scale, center_x, center_y;
 	double old_page_x, old_page_y, new_fs = doc->finescale * factor;
-	int old_page_w, old_page_h, new_page_w, new_page_h;
+	int old_page_w, old_page_h, new_page_w, new_page_h, max_x, max_y;
 	int old_x = doc->xoffset, old_y = doc->yoffset;
 
 	if (new_fs < 0.05) new_fs = 0.05;
@@ -1085,14 +1198,14 @@ static int ZoomLogicalPDFPage(ErmReader_RTD *rtd, SDL_Surface *display, double f
 	center_y = (display->h / 2.0 - old_page_y) / old_scale;
 
 	doc->finescale = new_fs;
-	doc->xoffset = new_page_w <= display->w ? 0
-		: (int)(center_x * new_scale - display->w / 2.0 + 0.5);
-	doc->yoffset = new_page_h <= display->h ? 0
-		: (int)(center_y * new_scale - display->h / 2.0 + 0.5);
+	max_x = new_page_w > display->w ? new_page_w - display->w : 0;
+	max_y = new_page_h > display->h ? new_page_h - display->h : 0;
+	doc->xoffset = (int)(center_x * new_scale - display->w / 2.0 + 0.5);
+	doc->yoffset = (int)(center_y * new_scale - display->h / 2.0 + 0.5);
 	if (doc->xoffset < 0) doc->xoffset = 0;
-	else if (doc->xoffset > new_page_w - display->w) doc->xoffset = new_page_w - display->w;
+	else if (doc->xoffset > max_x) doc->xoffset = max_x;
 	if (doc->yoffset < 0) doc->yoffset = 0;
-	else if (doc->yoffset > new_page_h - display->h) doc->yoffset = new_page_h - display->h;
+	else if (doc->yoffset > max_y) doc->yoffset = max_y;
 
 	return 1;
 }
@@ -1148,9 +1261,6 @@ static int GetLogicalSpreadMetrics(ErmReader_RTD *rtd, SDL_Surface *display,
     *vertical = rtd->spread_vertical;
     /* Horizontal RTL reverses the visual left/right order; vertical spreads
      * always retain document order. */
-    if (*vertical && *lp > *rp) {
-        int page = *lp; *lp = *rp; *rp = page;
-    }
     if (LogicalSpreadOrderReversed(rtd)) {
         int page = *lp; *lp = *rp; *rp = page;
     }
@@ -1601,6 +1711,7 @@ static int LayoutDocumentForViewport(ErmReader_RTD *rtd, SDL_Surface *display)
 		if (g_toc) {
 			bool was = g_toc_active;
 			BuildTOC(rtd);
+			SyncTOCToPage(doc->page_cur);
 			g_toc_active = was;
 		}
 	}
@@ -1839,6 +1950,7 @@ static int HelpMaxScroll(SDL_Surface *display)
 
 static RState	OpenHelpPanel( unsigned short *flags )
 {
+	StopHeldZoom();
 	if (g_help_active)
 	{
 		ListNavStop();
@@ -1876,7 +1988,7 @@ static void RenderHelpContent(SDL_Surface *display)
 	
 	x0 = 10;
 	y0 = 8;
-	DrawString( display, x0, y0, "Controls  (A / Select: close)", title_col );
+	DrawString( display, x0, y0, "Controls  (B / Select: close)", title_col );
 	y0 = 28;
 	DrawString( display, x0, y0, "D-pad scroll", dim_col );
 	y0 = 48;
@@ -1900,7 +2012,7 @@ static void RenderHelpContent(SDL_Surface *display)
 			DrawString( display, x0, y, line, title_col );
 		else if (strncmp( line, "In ", 3 ) == 0
 			|| !strncmp( line, "Game controller controls", 24 )
-			|| !strncmp( line, "Hotkey shortcuts", 16 )
+			|| !strncmp( line, "Reader shortcuts", 16 )
 			|| !strcmp( line, "Optional / unbound (NULL)" )
 			|| !strcmp( line, "About ermReader" ))
 			DrawString( display, x0, y, line, title_col );
@@ -1941,7 +2053,9 @@ static RState HelpInput(Uint8 button, unsigned short *flags)
 static RState	OpenTOCPanel( ErmReader_RTD *rtd, unsigned short *flags )
 {
 	ListNavStop();
-	/* Start / o: toggle TOC */
+	/* Opening an overlay must cancel any pending held-zoom repeat. */
+	StopHeldZoom();
+	/* Start toggles the TOC. */
 	if (g_toc_active)
 	{
 		g_toc_active = false;
@@ -1954,6 +2068,7 @@ static RState	OpenTOCPanel( ErmReader_RTD *rtd, unsigned short *flags )
 	
 	g_help_active = false;
 	EnsureTOC( rtd );
+	SyncTOCToPage( rtd->doc->page_cur );
 	g_toc_active = true;
 	*flags |= FLAG_RENDER;
 	return TOC;
@@ -1983,10 +2098,12 @@ static RState NormalInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *flag
 				*flags |= FLAG_RENDER;
 			break;
 		case SDL_CONTROLLER_BUTTON_A:
-			doc->fit_method = WIDTH;
+			doc->fit_method = doc->fit_method == WIDTH ? HEIGHT
+				: doc->fit_method == HEIGHT ? PAGE : WIDTH;
 			doc->finescale = 1;
 			doc->xoffset = doc->yoffset = 0;
-			ShowActionMessage("View reset");
+			ShowActionMessage(doc->fit_method == WIDTH ? "Fit: width"
+				: doc->fit_method == HEIGHT ? "Fit: height" : "Fit: page");
 			*flags |= FLAG_RENDER;
 			break;
 		case SDL_CONTROLLER_BUTTON_LEFTSHOULDER:
@@ -2134,11 +2251,9 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 		return ERMREADER_EXIT_SDL_INIT;
 	}
 	
-	/* Open a recognized SDL GameController; hot-plug is also supported below. */
+	/* Open the first recognized SDL GameController at startup. */
 	SDL_GameControllerEventState( SDL_ENABLE );
 	controller = OpenFirstController();
-	if (!controller)
-		fprintf( stderr, "Waiting for an SDL game controller...\n" );
 
 	/* SDL2: window + renderer, drawing goes into an off-screen XRGB8888 framebuffer (see Present) */
 	{
@@ -2225,6 +2340,14 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 				ErmReader_SaveDocumentState( rtd->doc );
 			state_dirty = false;
 		}
+		if (g_zoom_button >= 0 && !g_select_button_held
+			&& g_state == NORMAL && SDL_TICKS_PASSED(SDL_GetTicks(), g_zoom_next))
+		{
+			if (ApplyHeldZoom(rtd, display, (Uint8)g_zoom_button))
+				flags |= FLAG_RENDER;
+			g_zoom_repeated = true;
+			g_zoom_next = SDL_GetTicks() + ZOOM_REPEAT_RATE_MS;
+		}
 		if (g_list_nav_dir && SDL_TICKS_PASSED(SDL_GetTicks(), g_list_nav_next))
 		{
 			if (g_state == NORMAL)
@@ -2297,6 +2420,11 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 			int timeout = -1;
 			if (g_list_nav_dir)
 				timeout = SDL_TICKS_PASSED(now, g_list_nav_next) ? 0 : (int)(g_list_nav_next - now);
+			if (g_zoom_button >= 0 && !g_select_button_held && g_state == NORMAL)
+			{
+				int remaining = SDL_TICKS_PASSED(now, g_zoom_next) ? 0 : (int)(g_zoom_next - now);
+				if (timeout < 0 || remaining < timeout) timeout = remaining;
+			}
 			if (state_dirty)
 			{
 				int remaining = SDL_TICKS_PASSED(now, state_save_at) ? 0 : (int)(state_save_at - now);
@@ -2336,6 +2464,7 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 					if (button == SDL_CONTROLLER_BUTTON_BACK)
 					{
 						ListNavStop();
+						StopHeldZoom();
 						g_select_button_held = true; g_select_chord_used = false;
 						break;
 					}
@@ -2351,7 +2480,7 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 					}
 					if (button == SDL_CONTROLLER_BUTTON_GUIDE)
 					{
-						g_x_held = g_y_held = false;
+						StopHeldZoom();
 						if (g_state != NORMAL || g_toc_active || g_help_active)
 						{ ListNavStop(); g_state = NORMAL; g_toc_active = g_help_active = false; flags |= FLAG_RENDER; }
 						else CloseCurrentFile( rtd, &flags );
@@ -2380,8 +2509,13 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 						else if (g_state == HELP) g_state = HelpInput( button, &flags );
 						break;
 					}
-					if (button == SDL_CONTROLLER_BUTTON_X && g_state == NORMAL) g_y_held = true;
-					else if (button == SDL_CONTROLLER_BUTTON_Y && g_state == NORMAL) g_x_held = true;
+					if ((button == SDL_CONTROLLER_BUTTON_X || button == SDL_CONTROLLER_BUTTON_Y)
+						&& g_state == NORMAL)
+					{
+						g_zoom_button = button;
+						g_zoom_repeated = false;
+						g_zoom_next = SDL_GetTicks() + ZOOM_REPEAT_DELAY_MS;
+					}
 					else if (g_state == TOC) g_state = TOCInput( rtd, button, &flags );
 					else if (g_state == HELP) g_state = HelpInput( button, &flags );
 					else if (g_state == NORMAL)
@@ -2406,27 +2540,13 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 					}
 					else if (button == g_list_nav_button)
 						ListNavStop();
-					else if (button == SDL_CONTROLLER_BUTTON_X && g_y_held)
+					else if ((button == SDL_CONTROLLER_BUTTON_X || button == SDL_CONTROLLER_BUTTON_Y)
+						&& button == g_zoom_button)
 					{
-						if (g_state == NORMAL && ErmReader_IsDocValid( rtd ))
-						{
-							ErmReader_Document *doc = rtd->doc;
-							if (rtd->side_by_side && doc->page_count > 1) {
-								if (ZoomLogicalPDFSpread(rtd, display, 1.0 / rtd->zoomstep)) flags |= FLAG_RENDER;
-							} else if (ZoomLogicalPDFPage(rtd, display, 1.0 / rtd->zoomstep)) flags |= FLAG_RENDER;
-						}
-						g_y_held = false;
-					}
-					else if (button == SDL_CONTROLLER_BUTTON_Y && g_x_held)
-					{
-						if (g_state == NORMAL && ErmReader_IsDocValid( rtd ))
-						{
-							ErmReader_Document *doc = rtd->doc;
-							if (rtd->side_by_side && doc->page_count > 1) {
-								if (ZoomLogicalPDFSpread(rtd, display, rtd->zoomstep)) flags |= FLAG_RENDER;
-							} else if (ZoomLogicalPDFPage(rtd, display, rtd->zoomstep)) flags |= FLAG_RENDER;
-						}
-						g_x_held = false;
+						if (!g_zoom_repeated && g_state == NORMAL
+							&& ApplyHeldZoom(rtd, display, button))
+							flags |= FLAG_RENDER;
+						StopHeldZoom();
 					}
 					break;
 				}
@@ -2439,17 +2559,6 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 						if (down && !*held && !g_select_button_held && g_state == NORMAL && ErmReader_IsDocValid( rtd ))
 							SkipPages(rtd->doc, rtd, left ? -10 : 10, &flags);
 						*held = down;
-					}
-					break;
-				case SDL_CONTROLLERDEVICEADDED:
-					if (!controller && SDL_IsGameController( event.cdevice.which )) controller = SDL_GameControllerOpen( event.cdevice.which );
-					break;
-				case SDL_CONTROLLERDEVICEREMOVED:
-					if (controller && SDL_JoystickInstanceID( SDL_GameControllerGetJoystick( controller ) ) == event.cdevice.which)
-					{
-						SDL_GameControllerClose( controller ); controller = OpenFirstController();
-						g_select_button_held = g_select_chord_used = false;
-						g_x_held = g_y_held = g_l2_held = g_r2_held = false; ListNavStop();
 					}
 					break;
 				case SDL_WINDOWEVENT:

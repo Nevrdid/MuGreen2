@@ -25,7 +25,7 @@ typedef enum {
 	DB_OPEN_IO_ERROR
 } db_open_result;
 const char *db_backend_name(void);
-typedef enum { DB_FMT_XRGB8888 = 0, DB_FMT_RGB565 = 1 } db_format;
+typedef enum { DB_FMT_XRGB8888 = 0 } db_format;
 typedef struct { float x0, y0, x1, y1; } db_rect;
 typedef struct {
 	char *title;
@@ -36,6 +36,7 @@ void db_configure(size_t store_bytes, int aa_bits);
  * external font file. Must be called before the first document is opened. */
 int db_configure_font(const char *font);
 int db_configure_font_dir(const char *directory);
+int db_scan_font_catalog(void);
 void db_print_fonts(void);
 db_open_result db_open(const char *path, db_doc **out, char *message, size_t message_size);
 const char *db_error_message(db_doc *d);

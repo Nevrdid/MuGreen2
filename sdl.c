@@ -2003,71 +2003,6 @@ static void ShowActionMessage(const char *message)
 	g_action_message_until = SDL_GetTicks() + ACTION_OVERLAY_DURATION_MS;
 }
 
-/* Keep overlay backgrounds sized to the same glyph-width estimate used by
- * document_backend.c. The returned width is in SDL output pixels; the text
- * renderer converts these 15px CSS advances back to its 4/3 output scale. */
-static int EstimateOverlayTextWidth(const char *text)
-{
-	const unsigned char *p = (const unsigned char *)text;
-	int css_width = 0;
-
-	while (*p) {
-		unsigned char c = *p++;
-		int rune, advance;
-
-		if (c < 0x80) {
-			rune = c;
-		} else if (c >= 0xC2 && c <= 0xDF
-			&& (p[0] & 0xC0) == 0x80) {
-			rune = ((c & 0x1F) << 6) | (p[0] & 0x3F);
-			p++;
-		} else if (c >= 0xE0 && c <= 0xEF
-			&& (p[0] & 0xC0) == 0x80 && (p[1] & 0xC0) == 0x80
-			&& !(c == 0xE0 && p[0] < 0xA0)
-			&& !(c == 0xED && p[0] >= 0xA0)) {
-			rune = ((c & 0x0F) << 12) | ((p[0] & 0x3F) << 6)
-				| (p[1] & 0x3F);
-			p += 2;
-		} else if (c >= 0xF0 && c <= 0xF4
-			&& (p[0] & 0xC0) == 0x80 && (p[1] & 0xC0) == 0x80
-			&& (p[2] & 0xC0) == 0x80
-			&& !(c == 0xF0 && p[0] < 0x90)
-			&& !(c == 0xF4 && p[0] >= 0x90)) {
-			rune = ((c & 7) << 18) | ((p[0] & 0x3F) << 12)
-				| ((p[1] & 0x3F) << 6) | (p[2] & 0x3F);
-			p += 3;
-		} else {
-			rune = 0xFFFD;
-		}
-
-		if (rune == 0x200C || rune == 0x200D
-			|| (rune >= 0x0300 && rune <= 0x036F)
-			|| (rune >= 0x1AB0 && rune <= 0x1AFF)
-			|| (rune >= 0x1DC0 && rune <= 0x1DFF)
-			|| (rune >= 0x20D0 && rune <= 0x20FF)
-			|| (rune >= 0xFE00 && rune <= 0xFE0F)
-			|| (rune >= 0xFE20 && rune <= 0xFE2F))
-			advance = 0;
-		else if ((rune >= 0x1100 && rune <= 0x11FF)
-			|| (rune >= 0x2E80 && rune <= 0xA4CF)
-			|| (rune >= 0xAC00 && rune <= 0xD7AF)
-			|| (rune >= 0xF900 && rune <= 0xFAFF)
-			|| (rune >= 0xFE10 && rune <= 0xFE6F)
-			|| (rune >= 0xFF00 && rune <= 0xFF60)
-			|| (rune >= 0x1F300 && rune <= 0x1FAFF))
-			advance = 15;
-		else if (rune == ' ' || rune == '\t' || rune == 0x00A0
-			|| (rune < 128 && strchr("ilI.,'!:;|", rune)))
-			advance = 5;
-		else if (rune < 128 && strchr("MW@#", rune))
-			advance = 12;
-		else
-			advance = 9;
-		css_width += advance;
-	}
-	return (css_width * 4 + 2) / 3;
-}
-
 static void RenderActionMessage(SDL_Surface *display)
 {
 	int text_chars = 0, old_box_w;
@@ -2093,7 +2028,6 @@ static void RenderLogicalPageIndicator(SDL_Surface *display, ErmReader_RTD *rtd,
 	int first = doc->page_cur, last = first, old_box_w;
 	SDL_Rect box;
 	Uint32 bg = SDL_MapRGB(display->format, 0x30, 0x30, 0x30);
-	Uint32 fg = SDL_MapRGB(display->format, 0xF0, 0xF0, 0xF0);
 	if (rtd->side_by_side && doc->page_count > 1) {
 		int lp, rp, lw, lh, rw, rh, vertical;
 		double scale;
@@ -2108,15 +2042,13 @@ static void RenderLogicalPageIndicator(SDL_Surface *display, ErmReader_RTD *rtd,
 	else
 		snprintf(label, sizeof(label), "%d / %d", first + 1, doc->page_count);
 	old_box_w = (int)strlen(label) * 12 + 16;
-	/* Keep the original centered estimate's left edge; trim only excess
-	 * background space on the right. */
+	/* Preserve the previous left edge and padding; the right edge is
+	 * determined later from the actual MuPDF-rendered glyph pixels. */
 	box.x = (display->w - old_box_w) / 2;
 	box.y = 8;
-	box.w = old_box_w;
-	box.h = 24;
-	SDL_FillRect(display, &box, bg);
-	QueueUIText(display, box.x + 8, (box.y + 2) * 3 / 4, box.w - 16, 18,
-		15, label, 0xF0, 0xF0, 0xF0);
+	QueueUITextWithBackground(display, box.x + 8,
+		(box.y + 2) * 3 / 4, display->w - box.x - 8, 18, 15,
+		label, 0xF0, 0xF0, 0xF0, 8, 8, -1, 24, bg);
 }
 
 /* Reflowable formats such as EPUB must be paginated for the current

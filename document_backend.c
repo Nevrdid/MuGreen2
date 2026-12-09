@@ -1186,7 +1186,9 @@ int db_render_ui_text(db_doc *d, int width, int height,
 		page = fz_load_page(ctx, html_doc, 0);
 		pix = fz_new_pixmap_with_bbox(ctx, fz_device_rgb(ctx),
 			fz_make_irect(0, 0, width, height), NULL, 1);
-		fz_clear_pixmap_with_value(ctx, pix, 0);
+		/* Clear every component, including alpha, to zero. The _with_value
+		 * variant forces alpha to 255 and creates an opaque black canvas. */
+		fz_clear_pixmap(ctx, pix);
 		dev = fz_new_draw_device(ctx, fz_identity, pix);
 		fz_run_page(ctx, page, dev, fz_scale(4.0f / 3.0f, 4.0f / 3.0f), NULL);
 		fz_close_device(ctx, dev);

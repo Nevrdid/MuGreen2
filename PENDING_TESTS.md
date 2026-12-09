@@ -35,6 +35,12 @@ A code review or commit is not a build/device test. Record failures only while t
 
 ## Phase 3 — Reading and navigation
 
+### Controller input consistency
+
+- [ ] Verify X/Y short-press zoom, hold-repeat timing, and release behaviour; pressing Select cancels pending zoom without a delayed repeat.
+- [ ] While X/Y is held, open the TOC or Help; verify pending zoom is cancelled and does not resume when the overlay closes.
+- [ ] Verify L1/R1 remain previous/next in reading order at 0°, 90°, 180°, and 270°, with control rotation both disabled and enabled; repeat in RTL mode.
+
 ### Exit binding
 
 - [ ] Verify standalone B exits the reader from normal reading but closes TOC and Help; A selects a TOC entry and does not dismiss Help; Select+B still toggles night mode while reading; Start still opens/closes the TOC; and Guide remains an optional exit control.
@@ -45,7 +51,6 @@ A code review or commit is not a build/device test. Record failures only while t
 - [ ] With a PDF containing an outline, test D-pad selection, expand/collapse, and hold-repeat at 0°, 90°, 180°, and 270° with the default control rotation disabled; D-pad directions should remain physical while the panel remains rotated.
 - [ ] Repeat TOC navigation at all four rotations with `-control-rotation`; controller directions should rotate with the reader.
 - [ ] Test TOC open/close, selection, expand/collapse, and other state transitions across rotations.
-- [ ] Disconnect or hot-plug the controller while TOC repeat is active; confirm repeat is cancelled cleanly.
 
 ## Phase 4 — Rendering and performance
 

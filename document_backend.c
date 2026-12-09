@@ -1137,10 +1137,10 @@ int db_render_ui_text(db_doc *d, int width, int height,
 		for (i = 0; i < count; i++) {
 			const db_text_item *item = &items[i];
 			/* The HTML page is laid out at 0.75 points per output pixel,
-			 * then rendered at 4/3. Scale horizontal and vertical positions and widths into
+			 * then rendered at 4/3. Scale horizontal positions and widths into
 			 * that CSS coordinate space just as the page dimensions are scaled. */
 			int x = (item->x * 3 + 2) / 4;
-			int y = (item->y * 3 + 2) / 4;
+			int y = item->y;
 			int max_width = (item->max_width * 3 + 2) / 4;
 			int line_height = item->line_height > 0 ? item->line_height : 16;
 			int font_size = item->font_size > 0 ? item->font_size : 14;
@@ -1148,7 +1148,7 @@ int db_render_ui_text(db_doc *d, int width, int height,
 
 			if (!item->text || !*item->text || max_width <= 0)
 				continue;
-			if (item->x >= width || y >= (height * 3 + 2) / 4)
+			if (item->x >= width || y >= height)
 				continue;
 			if (max_width > width - x)
 				max_width = width - x;

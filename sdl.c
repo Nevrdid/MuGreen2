@@ -87,8 +87,6 @@ static bool	g_toc_active = false;
 static bool	g_select_button_held = false;
 static bool	g_select_chord_used = false;
 /* Face-button zoom repeats while held; a short press still zooms once. */
-static bool	g_x_held = false;
-static bool	g_y_held = false;
 static int	g_zoom_button = -1;
 static bool	g_zoom_repeated = false;
 static Uint32	g_zoom_next = 0;
@@ -130,16 +128,16 @@ static const char	*g_help_lines[] = {
 	"Select+Left    Rotate clockwise",
 	"Select+Right   Rotate anti-clockwise",
 	"X / Y          Zoom in / zoom out",
-	"L1 / R1        Previous / next page",
+	"L1 / R1        Previous / next in reading order",
 	"L2 / R2        Jump -10 / +10 pages (optional)",
-	"Start          Toggle PDF table of contents",
+	"Start          Toggle table of contents",
 	"Select         Tap: help / hold: Hotkey",
 	"B              Exit reader / cancel TOC or help",
-	"Guide          Exit reader (optional)",
+	"Guide          Exit / dismiss overlay (optional)",
 	"",
-	"Hotkey shortcuts (hold Select first)",
+	"Reader shortcuts (hold Select in reading view)",
 	"",
-	"Hotkey+Up      Toggle stack axis",
+	"Hotkey+Up      Toggle spread axis (dual-page)",
 	"Hotkey+B       Toggle night mode",
 	"Hotkey+X       Toggle cover-page offset",
 	"Hotkey+L1      Toggle dual-page mode",
@@ -838,7 +836,9 @@ static void StopHeldZoom(void)
 	g_zoom_button = -1;
 	g_zoom_repeated = false;
 	g_zoom_next = 0;
-	StopHeldZoom();
+	g_zoom_button = -1;
+	g_zoom_repeated = false;
+	g_zoom_next = 0;
 }
 
 static int IsDpadButton(Uint8 button)
@@ -1015,8 +1015,6 @@ static int LogicalPDFPageDelta(ErmReader_RTD *rtd, Uint8 button)
 	 * page progression. This affects page turns at an edge, not panning. */
 	if (button == SDL_CONTROLLER_BUTTON_LEFTSHOULDER
 		|| button == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER) {
-		if ((doc->rotation & 3) == 1 || (doc->rotation & 3) == 2)
-			page_delta = -page_delta;
 		if (rtd->right_to_left)
 			page_delta = -page_delta;
 	} else if ((button == SDL_CONTROLLER_BUTTON_DPAD_LEFT
@@ -1933,6 +1931,7 @@ static int HelpMaxScroll(SDL_Surface *display)
 
 static RState	OpenHelpPanel( unsigned short *flags )
 {
+	StopHeldZoom();
 	if (g_help_active)
 	{
 		ListNavStop();
@@ -2035,7 +2034,9 @@ static RState HelpInput(Uint8 button, unsigned short *flags)
 static RState	OpenTOCPanel( ErmReader_RTD *rtd, unsigned short *flags )
 {
 	ListNavStop();
-	/* Start / o: toggle TOC */
+	/* Opening an overlay must cancel any pending held-zoom repeat. */
+	StopHeldZoom();
+	/* Start toggles the TOC. */
 	if (g_toc_active)
 	{
 		g_toc_active = false;
@@ -2231,7 +2232,7 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 		return ERMREADER_EXIT_SDL_INIT;
 	}
 	
-	/* Open a recognized SDL GameController; hot-plug is also supported below. */
+	/* Open the first recognized SDL GameController at startup. */
 	SDL_GameControllerEventState( SDL_ENABLE );
 	controller = OpenFirstController();
 
@@ -2495,8 +2496,6 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 						g_zoom_button = button;
 						g_zoom_repeated = false;
 						g_zoom_next = SDL_GetTicks() + ZOOM_REPEAT_DELAY_MS;
-						if (button == SDL_CONTROLLER_BUTTON_X) g_y_held = true;
-						else g_x_held = true;
 					}
 					else if (g_state == TOC) g_state = TOCInput( rtd, button, &flags );
 					else if (g_state == HELP) g_state = HelpInput( button, &flags );

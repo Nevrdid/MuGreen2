@@ -631,10 +631,9 @@ static void FlushUIText(SDL_Surface *display, db_doc *doc)
 
 void DrawString(SDL_Surface *display, int x, int y, const char *str, Uint32 color)
 {
-	Uint8 r, g, b;
-	if (!display || !str) return;
-	SDL_GetRGB(color, display->format, &r, &g, &b);
-	QueueUIText(display, x, y, display->w - x, 14, 14, str, r, g, b);
+	/* Keep fixed ASCII UI labels on the immediate, allocation-free path.
+	 * Only document-derived UTF-8 labels use the cached MuPDF renderer. */
+	DrawStringBitmap(display, x, y, str, color);
 }
 
 /* Retain the previous lightweight ASCII-only UI renderer while the Unicode
@@ -1963,8 +1962,6 @@ static int	Render( ErmReader_RTD *rtd, int *failed_page )
 		g_page_indicator_until = SDL_GetTicks() + PAGE_INDICATOR_DURATION_MS;
 		g_page_indicator_pending = 0;
 	}
-	FlushUIText(display, ErmReader_IsDocValid(rtd) ? rtd->doc->doc : NULL);
-
 	if (g_overlay_fb)
 	{
 		SDL_FillRect(g_overlay_fb, NULL,

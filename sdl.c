@@ -131,6 +131,7 @@ static const char	*g_help_lines[] = {
 	"L1 / R1        Previous / next in reading order",
 	"L2 / R2        Jump -10 / +10 pages (optional)",
 	"Start          Toggle help",
+	"L1 / R1        Narrow / widen the open panel (20-100%)",
 	"Select         Tap: table of contents / hold: Hotkey",
 	"B              Exit reader / cancel TOC or help",
 	"Guide          Exit / dismiss overlay (optional)",
@@ -249,15 +250,15 @@ static void DrawUtf8Bitmap(SDL_Surface *display, int x, int y, int max_w,
 
 static RState	OpenHelpPanel( unsigned short *flags );
 static void	RenderHelp( SDL_Surface *display );
-static void RenderHelpContent(SDL_Surface *display);
+static void RenderHelpContent(SDL_Surface *display, ErmReader_RTD *rtd);
 
-static void RenderHelp(SDL_Surface *display)
+static void RenderHelp(SDL_Surface *display, ErmReader_RTD *rtd)
 {
 	if (g_help_active)
-		RenderHelpContent(display);
+		RenderHelpContent(display, rtd);
 }
 
-static RState	HelpInput( Uint8 button, unsigned short *flags );
+static RState	HelpInput( ErmReader_RTD *rtd, Uint8 button, unsigned short *flags );
 static int	HelpMaxScrollForHeight( int height );
 
 /* ---- SDL2 display ----
@@ -909,7 +910,18 @@ static void	SyncTOCToPage( int page )
 	}
 }
 
-static void RenderTOCContent(SDL_Surface *display)
+static void AdjustPanelWidth(ErmReader_RTD *rtd, bool help, int direction, unsigned short *flags)
+{
+	int *width = help ? &rtd->help_panel_width : &rtd->toc_panel_width;
+	if (*width < 20 || *width > 100) *width = 60;
+	*width += direction * 5;
+	if (*width < 20) *width = 20;
+	if (*width > 100) *width = 100;
+	ErmReader_SaveSettings(rtd);
+	*flags |= FLAG_RENDER;
+}
+
+static void RenderTOCContent(SDL_Surface *display, int panel_width)
 {
 	SDL_Rect panel, hl;
 	Uint32 sel_bg;
@@ -924,9 +936,7 @@ static void RenderTOCContent(SDL_Surface *display)
 	/* The cached MuPDF text surface is presented at 4/3 scale.
 	 * Keep the TOC panel narrower and account for that scale when
 	 * calculating how many rendered rows fit vertically. */
-	panel_extent = display->w * 3 / 5;
-	if (panel_extent < 200)
-		panel_extent = display->w < 200 ? display->w : 200;
+	panel_extent = display->w * panel_width / 100;
 
 	origin_x = 0;
 	origin_y = 0;
@@ -1010,9 +1020,8 @@ static void RenderTOCContent(SDL_Surface *display)
 
 static void RenderTOC(SDL_Surface *display, ErmReader_RTD *rtd)
 {
-	(void)rtd;
 	if (g_toc_active)
-		RenderTOCContent(display);
+		RenderTOCContent(display, rtd->toc_panel_width);
 }
 
 static int	FindParentIndex( TOCNode *target )
@@ -1223,6 +1232,12 @@ static RState TOCInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags)
 		case SDL_CONTROLLER_BUTTON_A:
 			if (g_toc_count > 0 && TOCGoToPage(rtd, g_toc_entries[g_toc_sel].node, flags))
 			{ ListNavStop(); g_toc_active = false; return NORMAL; }
+			break;
+		case SDL_CONTROLLER_BUTTON_LEFTSHOULDER:
+			AdjustPanelWidth(rtd, false, -1, flags);
+			break;
+		case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER:
+			AdjustPanelWidth(rtd, false, 1, flags);
 			break;
 		default:
 			dir = TOCSelectDirection(button);
@@ -2074,7 +2089,7 @@ static int	Render( ErmReader_RTD *rtd, int *failed_page )
 			SDL_MapRGBA(g_overlay_fb->format, 0, 0, 0, 0));
 		if (ErmReader_IsDocValid(rtd))
 			RenderTOC(g_overlay_fb, rtd);
-		RenderHelp(g_overlay_fb);
+		RenderHelp(g_overlay_fb, rtd);
 		if (ErmReader_IsDocValid(rtd) && g_state == NORMAL
 			&& g_page_indicator_until
 			&& !SDL_TICKS_PASSED(SDL_GetTicks(), g_page_indicator_until))
@@ -2264,7 +2279,7 @@ static RState	OpenHelpPanel( unsigned short *flags )
 	return HELP;
 }
 
-static void RenderHelpContent(SDL_Surface *display)
+static void RenderHelpContent(SDL_Surface *display, ErmReader_RTD *rtd)
 {
 	SDL_Rect panel, highlight;
 	int x0, y0 = 80, line_h = 27, visual_line_h = 36;
@@ -2272,9 +2287,7 @@ static void RenderHelpContent(SDL_Surface *display)
 	if (!g_help_active)
 		return;
 
-	panel_extent = display->w * 3 / 5;
-	if (panel_extent < 200)
-		panel_extent = display->w < 200 ? display->w : 200;
+	panel_extent = display->w * rtd->help_panel_width / 100;
 	panel.x = display->w - panel_extent; panel.y = 0;
 	panel.w = panel_extent; panel.h = display->h;
 	x0 = panel.x + 4;
@@ -2284,7 +2297,7 @@ static void RenderHelpContent(SDL_Surface *display)
 	DrawUtf8(display, x0, 8, panel_extent - 8, line_h,
 		"Controls  (B / Start: close)", 0xFF, 0xFF, 0xCC);
 	DrawUtf8(display, x0, 44, panel_extent - 8, line_h,
-		"Up/Down: select   Left/Right: fold", 0x80, 0x80, 0x90);
+		"Up/Down: select   Left/Right: fold   L1/R1: width", 0x80, 0x80, 0x90);
 
 	visible = (display->h - y0 - 8) / visual_line_h;
 	if (visible < 1) visible = 1;
@@ -2334,7 +2347,7 @@ static void RenderHelpContent(SDL_Surface *display)
 			line_h, "more", 0x80, 0x80, 0x90);
 }
 
-static RState HelpInput(Uint8 button, unsigned short *flags)
+static RState HelpInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags)
 {
 	int dir;
 	int source_line = HelpLineAtVisibleIndex(g_help_selected);
@@ -2347,6 +2360,12 @@ static RState HelpInput(Uint8 button, unsigned short *flags)
 			g_help_active = false;
 			*flags |= FLAG_RENDER;
 			return NORMAL;
+		case SDL_CONTROLLER_BUTTON_LEFTSHOULDER:
+			AdjustPanelWidth(rtd, true, -1, flags);
+			break;
+		case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER:
+			AdjustPanelWidth(rtd, true, 1, flags);
+			break;
 		default:
 			dir = HelpScrollDirection(button);
 			if (dir)
@@ -2808,7 +2827,7 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 						else if (g_state == TOC)
 							g_state = TOCInput( rtd, button, &flags );
 						else if (g_state == HELP)
-							g_state = HelpInput( button, &flags );
+							g_state = HelpInput( rtd, button, &flags );
 						break;
 					}
 					if (button == SDL_CONTROLLER_BUTTON_GUIDE)

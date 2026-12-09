@@ -1984,16 +1984,21 @@ static int EstimateOverlayTextWidth(const char *text)
 static void RenderActionMessage(SDL_Surface *display)
 {
 	SDL_Rect box;
-	int estimated_w = EstimateOverlayTextWidth(g_action_message);
+	const unsigned char *p;
+	int text_chars = 0, estimated_w = EstimateOverlayTextWidth(g_action_message);
+	int old_box_w;
 	Uint32 bg = SDL_MapRGB(display->format, 0x30, 0x30, 0x30);
 
+	for (p = (const unsigned char *)g_action_message; *p; p++)
+		if ((*p & 0xC0) != 0x80) text_chars++;
+	old_box_w = text_chars * 12 + 24;
 	box.w = estimated_w + 24;
 	if (box.w > display->w - 16) box.w = display->w - 16;
 	if (box.w < 1) return;
 	box.h = 28;
 	/* Preserve the former left edge; the old fixed-width estimate only
 	 * overestimated the right-hand side of the background. */
-	box.x = (display->w - (estimated_w + 24)) / 2;
+	box.x = (display->w - old_box_w) / 2;
 	if (box.x < 8) box.x = 8;
 	box.y = display->h - box.h - 8;
 	SDL_FillRect(display, &box, bg);

@@ -608,6 +608,8 @@ static void FlushUIText(SDL_Surface *display, db_doc *doc)
 	int text_width;
 	unsigned long long hash = 0;
 
+	fprintf(stderr, "UITRACE: flush entry display=%p pending=%d doc=%s\\n",
+		(void *)display, g_pending_ui_text_count, doc ? "yes" : "no");
 	if (!display || !g_pending_ui_text_count) return;
 	/* Diagnostic: constrain the MuPDF text layer to the left half of the
 	 * viewport. The panel is left-aligned; this tests whether pixels/alpha
@@ -617,6 +619,8 @@ static void FlushUIText(SDL_Surface *display, db_doc *doc)
 	if (text_width < 1) text_width = display->w;
 	for (i = 0; i < g_pending_ui_text_count; i++)
 		if (g_pending_ui_text[i].surface == display) count++;
+	fprintf(stderr, "UITRACE: flush matching=%d viewport=%dx%d\\n",
+		count, display->w, display->h);
 	if (!count) return;
 	items = malloc((size_t)count * sizeof(*items));
 	if (items) {
@@ -629,7 +633,11 @@ static void FlushUIText(SDL_Surface *display, db_doc *doc)
 			&& g_cached_ui_hash == hash) {
 			result = SDL_BlitSurface(g_cached_ui_surface, NULL, display, NULL);
 		} else if (doc) {
+			fprintf(stderr, "UITRACE: render request items=%d size=%dx%d\\n",
+				count, text_width, display->h);
 			result = db_render_ui_text(doc, text_width, display->h, items, count, &rgba, &stride);
+			fprintf(stderr, "UITRACE: render result=%d rgba=%s stride=%d\\n",
+				result, rgba ? "yes" : "no", stride);
 			if (result == 0 && rgba) {
 				source = SDL_CreateRGBSurfaceWithFormatFrom(rgba, text_width, display->h,
 					32, stride, SDL_PIXELFORMAT_RGBA32);

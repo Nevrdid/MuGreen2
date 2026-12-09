@@ -256,7 +256,7 @@ static int	CreateFramebuffer( int w, int h )
 	if (g_window)
 		SDL_GetWindowSize(g_window, &window_w, &window_h);
 	fprintf(stderr,
-		"ermReader DEBUG framebuffer: requested=%dx%d renderer_output=%dx%d window=%dx%d reader_rotation=%d display_rotation=%d total_rotation=%d\\n",
+		"ermReader DEBUG framebuffer: requested=%dx%d renderer_output=%dx%d window=%dx%d reader_rotation=%d display_rotation=%d total_rotation=%d\n",
 		w, h, output_w, output_h, window_w, window_h,
 		g_reader_rotation, g_display_rotation,
 		(g_reader_rotation + g_display_rotation) & 3);
@@ -319,7 +319,7 @@ static void	Present( void )
 			|| last_rotation != (int)(angle / 90.0))
 		{
 			fprintf(stderr,
-				"ermReader DEBUG present: framebuffer=%dx%d overlay=%dx%d renderer_output=%dx%d window=%dx%d dst={x:%d y:%d w:%d h:%d} reader_rotation=%d display_rotation=%d angle=%.0f\\n",
+				"ermReader DEBUG present: framebuffer=%dx%d overlay=%dx%d renderer_output=%dx%d window=%dx%d dst={x:%d y:%d w:%d h:%d} reader_rotation=%d display_rotation=%d angle=%.0f\n",
 				g_fb->w, g_fb->h,
 				g_overlay_fb ? g_overlay_fb->w : 0,
 				g_overlay_fb ? g_overlay_fb->h : 0,
@@ -944,7 +944,7 @@ static void RenderTOCContent(SDL_Surface *display)
 			|| last_max_lines != max_lines || last_panel != panel_extent)
 		{
 			fprintf(stderr,
-				"ermReader DEBUG toc: surface=%dx%d panel_extent=%d content={x:%d y:%d w:%d h:%d} y0=%d line_h=%d max_lines=%d toc_count=%d selected=%d start=%d visible_end=%d selected_row=%d rotations={reader:%d display:%d total:%d}\\n",
+				"ermReader DEBUG toc: surface=%dx%d panel_extent=%d content={x:%d y:%d w:%d h:%d} y0=%d line_h=%d max_lines=%d toc_count=%d selected=%d start=%d visible_end=%d selected_row=%d rotations={reader:%d display:%d total:%d}\n",
 				display->w, display->h, panel_extent,
 				origin_x, origin_y, content_w, content_h,
 				y0, line_h, max_lines, g_toc_count, g_toc_sel,

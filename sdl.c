@@ -2402,7 +2402,7 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 			int timeout = -1;
 			if (g_list_nav_dir)
 				timeout = SDL_TICKS_PASSED(now, g_list_nav_next) ? 0 : (int)(g_list_nav_next - now);
-			if (g_zoom_button >= 0 && !g_select_button_held)
+			if (g_zoom_button >= 0 && !g_select_button_held && g_state == NORMAL)
 			{
 				int remaining = SDL_TICKS_PASSED(now, g_zoom_next) ? 0 : (int)(g_zoom_next - now);
 				if (timeout < 0 || remaining < timeout) timeout = remaining;

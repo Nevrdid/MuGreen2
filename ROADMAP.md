@@ -96,3 +96,38 @@ This file describes work that is still ahead. Completed features and implementat
 - Consolidate controller help and derive help text from the actual bindings where practical, so displayed controls cannot drift from runtime mappings.
 - Remove avoidable duplication and clarify responsibilities within `sdl.c`; consider separating input, TOC, text, and rendering code once interfaces are stable.
 - Keep licensing and third-party notices accurate as dependencies and features change.
+
+## Global review follow-ups
+
+### Fonts and EPUB/reflowable documents
+
+- Verify that a selected external font family actually loads in a real EPUB through the generated `@font-face` rules using `file://` URLs. If MuPDF's HTML resource resolver does not support those absolute file URLs, integrate the catalogue through `fz_install_load_system_font_funcs` instead. Confirm CJK and Arabic glyph coverage on target builds.
+- Avoid laying out reflowable documents twice at open: `db_open` currently performs an A4 layout for page counting, then the viewport layout immediately replaces it. Pass the target dimensions into open or defer the initial layout until the viewport is known.
+- Avoid rebuilding and fully resolving the TOC on every EPUB relayout. Preserve the selected and expanded entries across rotation, resize, and spread changes; resolve outline destinations lazily when selected.
+- Improve reflowable-position restoration beyond proportional page-count mapping: persist a chapter/section identity and the fractional position within that chapter where the format exposes a stable location.
+- Verify that MuPDF 1.24.11, with the current build flags, registers a plain-text handler and can open representative UTF-8 `.txt` files.
+
+### Build, release, and dependency tracking
+
+- Verify and correct the checksum format strings in `build-mupdf.sh`: the current `printf` format may emit a literal backslash-n, breaking `sha256sum -c` on a fresh extraction.
+- Add generated Makefile header dependencies with `-MMD -MP`, include the generated dependency files, and remove them in `clean`.
+- Disable `FZ_ENABLE_SVG` in the MuPDF build unless SVG becomes an intentionally supported input format.
+- Expand `THIRD_PARTY.md` to cover the actual `mupdf-third` bundled components (including FreeType, HarfBuzz, libjpeg, zlib, OpenJPEG, and JBIG2) and the URW Base-35 fonts. Confirm the exact notice/credit obligations for binary distributions.
+- For each release, identify the exact MuPDF source commit and all local patches used to build the distributed binaries; verify that the corresponding source is made available under the applicable AGPL terms.
+
+### Documentation and behaviour verification
+
+- Clean up remaining rename artefacts in the README: the “installed Mudocument files” wording, the obsolete single-PDF-per-invocation statement, and the unrelated font/compiler topics combined in the Build section.
+- Update the remaining generic “PDF reader” window title and the launcher usage placeholder from `<PDF file>` to document-neutral wording.
+- Remove or correct the stale backend source comment that still says the code has not been compiled on the target.
+- Verify whether L1/R1 page-turn direction is intentionally rotated at 90°/180° independently of `controls_rotate`. Document the intended distinction, or make shoulder behaviour follow the same setting as D-pad and face-button mappings.
+- Add a native-build `tests/smoke.sh` with generated PDF, CBZ, EPUB, TXT, corrupt-document, and password-protected-PDF fixtures. Exercise `-page-count`, `-export`, output validation, and documented exit codes in CI and release checks.
+
+### Backend and UI hardening
+
+- Bound outline traversal depth in `walk()` so malformed or unusually deep outlines cannot exhaust the C stack.
+- Validate both hexadecimal digits with `isxdigit` before decoding percent escapes in `uri_to_path`.
+- Escape quotes and backslashes in external font-family names before interpolating them into generated CSS.
+- Follow symlinked font files safely during catalogue scanning, or report that they are deliberately unsupported instead of silently ignoring them.
+- Make `CollectVisible` preserve the original allocation when `realloc` fails and propagate allocation failure rather than losing the array.
+- Reuse the loaded `fz_page` between bounds lookup and display-list construction so a page is not loaded twice, particularly for CBZ/CBR archives.

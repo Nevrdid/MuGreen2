@@ -212,6 +212,7 @@ int	main( int argc, char *argv[] )
 	rtd.right_to_left = false;
 	rtd.startup_rotation = 0;
 	rtd.startup_rotation_set = false;
+	rtd.fit_method_set = false;
 	rtd.display_rotation = 0;
 	for (i = 1; i < argc; i++)
 	{
@@ -258,6 +259,8 @@ int	main( int argc, char *argv[] )
 				rtd.fit_method = NATURAL;
 			else
 				err = -1;
+			if (!err)
+				rtd.fit_method_set = true;
 		}
 		else if (!strncmp( opt, "rotation=", 9 ))
 		{
@@ -408,18 +411,24 @@ int	main( int argc, char *argv[] )
 		}
 	}
 	
-	if (db_configure_font_dir(font_dir))
+	if (list_fonts || reading_font)
 	{
-        {
-            const char *bad_dir = font_dir ? font_dir : getenv("ERMREADER_FONT_DIR");
-            fprintf(stderr, "ermReader: cannot use font directory: %s\n",
-                bad_dir ? bad_dir : "<data directory>/fonts");
-        }
-		return ERMREADER_EXIT_USAGE;
+		if (db_configure_font_dir(font_dir))
+		{
+			const char *bad_dir = font_dir ? font_dir : getenv("ERMREADER_FONT_DIR");
+			fprintf(stderr, "ermReader: cannot use font directory: %s\n",
+				bad_dir ? bad_dir : "<data directory>/fonts");
+			return ERMREADER_EXIT_USAGE;
+		}
 	}
 
 	if (list_fonts)
 	{
+		if (db_scan_font_catalog())
+		{
+			fprintf(stderr, "ermReader: cannot scan the font directory.\n");
+			return ERMREADER_EXIT_USAGE;
+		}
 		PrintFonts();
 		return 0;
 	}

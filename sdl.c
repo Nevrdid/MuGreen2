@@ -1065,7 +1065,7 @@ static int ZoomLogicalPDFPage(ErmReader_RTD *rtd, SDL_Surface *display, double f
 	ErmReader_Document *doc = rtd->doc;
 	double base_scale, old_scale, new_scale, center_x, center_y;
 	double old_page_x, old_page_y, new_fs = doc->finescale * factor;
-	int old_page_w, old_page_h, new_page_w, new_page_h;
+	int old_page_w, old_page_h, new_page_w, new_page_h, max_x, max_y;
 	int old_x = doc->xoffset, old_y = doc->yoffset;
 
 	if (new_fs < 0.05) new_fs = 0.05;
@@ -1085,14 +1085,14 @@ static int ZoomLogicalPDFPage(ErmReader_RTD *rtd, SDL_Surface *display, double f
 	center_y = (display->h / 2.0 - old_page_y) / old_scale;
 
 	doc->finescale = new_fs;
-	doc->xoffset = new_page_w <= display->w ? 0
-		: (int)(center_x * new_scale - display->w / 2.0 + 0.5);
-	doc->yoffset = new_page_h <= display->h ? 0
-		: (int)(center_y * new_scale - display->h / 2.0 + 0.5);
+	max_x = new_page_w > display->w ? new_page_w - display->w : 0;
+	max_y = new_page_h > display->h ? new_page_h - display->h : 0;
+	doc->xoffset = (int)(center_x * new_scale - display->w / 2.0 + 0.5);
+	doc->yoffset = (int)(center_y * new_scale - display->h / 2.0 + 0.5);
 	if (doc->xoffset < 0) doc->xoffset = 0;
-	else if (doc->xoffset > new_page_w - display->w) doc->xoffset = new_page_w - display->w;
+	else if (doc->xoffset > max_x) doc->xoffset = max_x;
 	if (doc->yoffset < 0) doc->yoffset = 0;
-	else if (doc->yoffset > new_page_h - display->h) doc->yoffset = new_page_h - display->h;
+	else if (doc->yoffset > max_y) doc->yoffset = max_y;
 
 	return 1;
 }
@@ -1148,9 +1148,6 @@ static int GetLogicalSpreadMetrics(ErmReader_RTD *rtd, SDL_Surface *display,
     *vertical = rtd->spread_vertical;
     /* Horizontal RTL reverses the visual left/right order; vertical spreads
      * always retain document order. */
-    if (*vertical && *lp > *rp) {
-        int page = *lp; *lp = *rp; *rp = page;
-    }
     if (LogicalSpreadOrderReversed(rtd)) {
         int page = *lp; *lp = *rp; *rp = page;
     }
@@ -1876,7 +1873,7 @@ static void RenderHelpContent(SDL_Surface *display)
 	
 	x0 = 10;
 	y0 = 8;
-	DrawString( display, x0, y0, "Controls  (A / Select: close)", title_col );
+	DrawString( display, x0, y0, "Controls  (B / Select: close)", title_col );
 	y0 = 28;
 	DrawString( display, x0, y0, "D-pad scroll", dim_col );
 	y0 = 48;

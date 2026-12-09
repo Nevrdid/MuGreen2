@@ -1969,7 +1969,7 @@ static int EstimateOverlayTextWidth(const char *text)
 			|| (rune >= 0xFF00 && rune <= 0xFF60)
 			|| (rune >= 0x1F300 && rune <= 0x1FAFF))
 			advance = 15;
-		else if (rune == ' ' || rune == '\\t' || rune == 0x00A0
+		else if (rune == ' ' || rune == '\t' || rune == 0x00A0
 			|| (rune < 128 && strchr("ilI.,'!:;|", rune)))
 			advance = 5;
 		else if (rune < 128 && strchr("MW@#", rune))

@@ -1037,7 +1037,7 @@ static int LogicalPDFPageDelta(ErmReader_RTD *rtd, Uint8 button)
 	 * page progression for both shoulder and horizontal D-pad page turns. */
 	if (button == SDL_CONTROLLER_BUTTON_LEFTSHOULDER
 		|| button == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER) {
-		if (!rtd->face_buttons_rotate && (doc->rotation & 3) >= 2)
+		if ((doc->rotation & 3) >= 2)
 			page_delta = -page_delta;
 		if (rtd->right_to_left)
 			page_delta = -page_delta;
@@ -2564,7 +2564,7 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 						if (down && !*held && !g_select_button_held && g_state == NORMAL && ErmReader_IsDocValid( rtd ))
 						{
 							int delta = left ? -10 : 10;
-							if (!rtd->face_buttons_rotate && (rtd->doc->rotation & 3) >= 2)
+							if ((rtd->doc->rotation & 3) >= 2)
 								delta = -delta;
 							if (rtd->right_to_left)
 								delta = -delta;

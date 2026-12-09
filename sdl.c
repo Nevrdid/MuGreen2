@@ -163,7 +163,7 @@ static const char	*g_help_lines[] = {
 	"Optional controls",
 	"",
 	"Layout: -controller-layout=nintendo|xbox",
-	"Rotate controls: -control-rotation (default: off)",
+	"Rotate face buttons: -face-button-rotation (default: off)",
 	"L2 / R2        Page jumps (if supported)",
 	"",
 	"About ermReader",
@@ -847,7 +847,8 @@ static int IsDpadButton(Uint8 button)
 /* Convert SDL GameController button IDs into the reader's logical controls. */
 static Uint8 MapControllerButton(ErmReader_RTD *rtd, Uint8 button)
 {
-	int rotation = (rtd->controls_rotate && ErmReader_IsDocValid(rtd)) ? (rtd->doc->rotation & 3) : 0;
+	int rotation = ErmReader_IsDocValid(rtd) ? (rtd->doc->rotation & 3) : 0;
+	int face_rotation = rtd->face_buttons_rotate ? rotation : 0;
 
 	if (rtd->xbox_layout)
 	{
@@ -857,14 +858,11 @@ static Uint8 MapControllerButton(ErmReader_RTD *rtd, Uint8 button)
 		else if (button == SDL_CONTROLLER_BUTTON_Y) button = SDL_CONTROLLER_BUTTON_X;
 	}
 
+	/* D-pad directions always follow the reader orientation. */
 	switch (rotation)
 	{
 		case 1:
 			switch (button) {
-				case SDL_CONTROLLER_BUTTON_A: button = SDL_CONTROLLER_BUTTON_X; break;
-				case SDL_CONTROLLER_BUTTON_B: button = SDL_CONTROLLER_BUTTON_A; break;
-				case SDL_CONTROLLER_BUTTON_X: button = SDL_CONTROLLER_BUTTON_Y; break;
-				case SDL_CONTROLLER_BUTTON_Y: button = SDL_CONTROLLER_BUTTON_B; break;
 				case SDL_CONTROLLER_BUTTON_DPAD_UP: button = SDL_CONTROLLER_BUTTON_DPAD_LEFT; break;
 				case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: button = SDL_CONTROLLER_BUTTON_DPAD_UP; break;
 				case SDL_CONTROLLER_BUTTON_DPAD_DOWN: button = SDL_CONTROLLER_BUTTON_DPAD_RIGHT; break;
@@ -873,10 +871,6 @@ static Uint8 MapControllerButton(ErmReader_RTD *rtd, Uint8 button)
 			break;
 		case 2:
 			switch (button) {
-				case SDL_CONTROLLER_BUTTON_A: button = SDL_CONTROLLER_BUTTON_Y; break;
-				case SDL_CONTROLLER_BUTTON_B: button = SDL_CONTROLLER_BUTTON_X; break;
-				case SDL_CONTROLLER_BUTTON_X: button = SDL_CONTROLLER_BUTTON_B; break;
-				case SDL_CONTROLLER_BUTTON_Y: button = SDL_CONTROLLER_BUTTON_A; break;
 				case SDL_CONTROLLER_BUTTON_DPAD_UP: button = SDL_CONTROLLER_BUTTON_DPAD_DOWN; break;
 				case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: button = SDL_CONTROLLER_BUTTON_DPAD_LEFT; break;
 				case SDL_CONTROLLER_BUTTON_DPAD_DOWN: button = SDL_CONTROLLER_BUTTON_DPAD_UP; break;
@@ -885,10 +879,6 @@ static Uint8 MapControllerButton(ErmReader_RTD *rtd, Uint8 button)
 			break;
 		case 3:
 			switch (button) {
-				case SDL_CONTROLLER_BUTTON_A: button = SDL_CONTROLLER_BUTTON_B; break;
-				case SDL_CONTROLLER_BUTTON_B: button = SDL_CONTROLLER_BUTTON_Y; break;
-				case SDL_CONTROLLER_BUTTON_X: button = SDL_CONTROLLER_BUTTON_A; break;
-				case SDL_CONTROLLER_BUTTON_Y: button = SDL_CONTROLLER_BUTTON_X; break;
 				case SDL_CONTROLLER_BUTTON_DPAD_UP: button = SDL_CONTROLLER_BUTTON_DPAD_RIGHT; break;
 				case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: button = SDL_CONTROLLER_BUTTON_DPAD_DOWN; break;
 				case SDL_CONTROLLER_BUTTON_DPAD_DOWN: button = SDL_CONTROLLER_BUTTON_DPAD_LEFT; break;
@@ -899,9 +889,39 @@ static Uint8 MapControllerButton(ErmReader_RTD *rtd, Uint8 button)
 			break;
 	}
 
+	/* Face-button bindings rotate only when explicitly enabled. */
+	switch (face_rotation)
+	{
+		case 1:
+			switch (button) {
+				case SDL_CONTROLLER_BUTTON_A: button = SDL_CONTROLLER_BUTTON_X; break;
+				case SDL_CONTROLLER_BUTTON_B: button = SDL_CONTROLLER_BUTTON_A; break;
+				case SDL_CONTROLLER_BUTTON_X: button = SDL_CONTROLLER_BUTTON_Y; break;
+				case SDL_CONTROLLER_BUTTON_Y: button = SDL_CONTROLLER_BUTTON_B; break;
+			}
+			break;
+		case 2:
+			switch (button) {
+				case SDL_CONTROLLER_BUTTON_A: button = SDL_CONTROLLER_BUTTON_Y; break;
+				case SDL_CONTROLLER_BUTTON_B: button = SDL_CONTROLLER_BUTTON_X; break;
+				case SDL_CONTROLLER_BUTTON_X: button = SDL_CONTROLLER_BUTTON_B; break;
+				case SDL_CONTROLLER_BUTTON_Y: button = SDL_CONTROLLER_BUTTON_A; break;
+			}
+			break;
+		case 3:
+			switch (button) {
+				case SDL_CONTROLLER_BUTTON_A: button = SDL_CONTROLLER_BUTTON_B; break;
+				case SDL_CONTROLLER_BUTTON_B: button = SDL_CONTROLLER_BUTTON_Y; break;
+				case SDL_CONTROLLER_BUTTON_X: button = SDL_CONTROLLER_BUTTON_A; break;
+				case SDL_CONTROLLER_BUTTON_Y: button = SDL_CONTROLLER_BUTTON_X; break;
+			}
+			break;
+		default:
+			break;
+	}
+
 	return button;
 }
-
 static void	TOCStepSel( int dir )
 {
 	if (g_toc_count <= 0)
@@ -1006,13 +1026,14 @@ static int LogicalPDFPageDelta(ErmReader_RTD *rtd, Uint8 button)
 			return 0;
 	}
 
-	/* D-pad directions are already logical after optional control rotation.
-	 * Up always moves to the previous document page and Down to the next.
-	 * L1/R1 are semantic previous/next controls and do not rotate with the page.
-	 * RTL reverses horizontal page progression for both. This affects page
-	 * turns at an edge, not panning. */
+	/* D-pad directions have already been rotated into reader coordinates.
+	 * L1/R1 reverse at 180/270 degrees; RTL reverses page progression for
+	 * both shoulder and horizontal D-pad page turns. This affects page turns
+	 * at an edge, not panning. */
 	if (button == SDL_CONTROLLER_BUTTON_LEFTSHOULDER
 		|| button == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER) {
+		if ((doc->rotation & 3) >= 2)
+			page_delta = -page_delta;
 		if (rtd->right_to_left)
 			page_delta = -page_delta;
 	} else if ((button == SDL_CONTROLLER_BUTTON_DPAD_LEFT

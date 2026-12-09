@@ -258,8 +258,6 @@ static void RenderHelp(SDL_Surface *display)
 }
 
 static RState	HelpInput( Uint8 button, unsigned short *flags );
-static void	HelpStepScroll( int dir, int max_scroll );
-static int	HelpMaxScroll( SDL_Surface *display );
 static int	HelpMaxScrollForHeight( int height );
 
 /* ---- SDL2 display ----
@@ -900,7 +898,7 @@ static void	SyncTOCToPage( int page )
 static void RenderTOCContent(SDL_Surface *display)
 {
 	SDL_Rect panel, hl;
-	Uint32 title_col, entry_col, sel_col, sel_bg;
+	Uint32 entry_col, sel_col, sel_bg;
 	int panel_extent, content_w, content_h, origin_x, origin_y;
 	int x0, y0, line_h, visual_line_h, max_lines, start, i, indent, text_w;
 	Uint8 er, eg, eb;
@@ -930,7 +928,6 @@ static void RenderTOCContent(SDL_Surface *display)
 	SDL_FillRect(display, &panel,
 		SDL_MapRGBA(display->format, 0x30, 0x30, 0x30, 0xFF));
 
-	title_col = SDL_MapRGB(display->format, 0xE8, 0xE8, 0xE8);
 	entry_col = SDL_MapRGB(display->format, 0xB8, 0xB8, 0xB8);
 	sel_col = SDL_MapRGB(display->format, 0xFF, 0xFF, 0x00);
 	sel_bg = SDL_MapRGBA(display->format, 0x2E, 0x2E, 0x5E, 0xFF);
@@ -2224,11 +2221,6 @@ static int HelpMaxScrollForHeight(int height)
 	int count = HelpVisibleLineCount();
 	if (visible < 1) visible = 1;
 	return count > visible ? count - visible : 0;
-}
-
-static int HelpMaxScroll(SDL_Surface *display)
-{
-	return HelpMaxScrollForHeight(display->h);
 }
 
 static RState	OpenHelpPanel( unsigned short *flags )

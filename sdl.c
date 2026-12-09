@@ -1927,7 +1927,7 @@ static void RenderActionMessage(SDL_Surface *display)
 	 * a sensible background width. Current action labels remain short. */
 	for (p = (const unsigned char *)g_action_message; *p; p++)
 		if ((*p & 0xC0) != 0x80) text_chars++;
-	text_w = text_chars * 9;
+	text_w = text_chars * 12;
 
 	box.w = text_w + 24;
 	if (box.w > display->w - 16) box.w = display->w - 16;
@@ -1938,7 +1938,7 @@ static void RenderActionMessage(SDL_Surface *display)
 	SDL_FillRect(display, &box, bg);
 	/* Queue into the existing Unicode batch; FlushUIText() handles rendering
 	 * and its existing cache/fallback without another overlay surface. */
-	QueueUIText(display, box.x + 12, box.y + 3, box.w - 24, 18,
+	QueueUIText(display, box.x + 12, (box.y + 3) * 3 / 4, box.w - 24, 18,
 		15, g_action_message, 0xF0, 0xF0, 0xF0);
 }
 
@@ -1963,13 +1963,13 @@ static void RenderLogicalPageIndicator(SDL_Surface *display, ErmReader_RTD *rtd,
 		snprintf(label, sizeof(label), "%d-%d / %d", first + 1, last + 1, doc->page_count);
 	else
 		snprintf(label, sizeof(label), "%d / %d", first + 1, doc->page_count);
-	box_w = (int)strlen(label) * 9 + 16;
+	box_w = (int)strlen(label) * 12 + 16;
 	box.x = (display->w - box_w) / 2;
 	box.y = 8;
 	box.w = box_w;
 	box.h = 24;
 	SDL_FillRect(display, &box, bg);
-	QueueUIText(display, box.x + 8, box.y + 2, box.w - 16, 18,
+	QueueUIText(display, box.x + 8, (box.y + 2) * 3 / 4, box.w - 16, 18,
 		15, label, 0xF0, 0xF0, 0xF0);
 }
 

@@ -868,6 +868,16 @@ static int	OpenTOCPath( TOCNode *node, TOCNode *target )
 	return 0;
 }
 
+static void CollapseTOCBranches(TOCNode *node)
+{
+	int i;
+	if (!node) return;
+	for (i = 0; i < node->n_children; i++) {
+		node->children[i]->open = false;
+		CollapseTOCBranches(node->children[i]);
+	}
+}
+
 static void	SyncTOCToPage( int page )
 {
 	TOCNode *best = NULL;
@@ -2239,6 +2249,8 @@ static RState	OpenHelpPanel( unsigned short *flags )
 	g_toc_active = false;
 	ListNavStop();
 	g_help_active = true;
+	for (int i = 0; i < HELP_SECTION_COUNT; i++)
+		g_help_section_open[i] = false;
 	g_help_scroll = 0;
 	g_help_selected = 0;
 	*flags |= FLAG_RENDER;
@@ -2379,6 +2391,7 @@ static RState	OpenTOCPanel( ErmReader_RTD *rtd, unsigned short *flags )
 	
 	g_help_active = false;
 	EnsureTOC( rtd );
+	CollapseTOCBranches(g_toc);
 	SyncTOCToPage( rtd->doc->page_cur );
 	g_toc_active = true;
 	*flags |= FLAG_RENDER;

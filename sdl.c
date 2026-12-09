@@ -249,6 +249,17 @@ static void	DestroyFramebuffer( void )
 /* (Re)create the framebuffer and its texture; 0 on success */
 static int	CreateFramebuffer( int w, int h )
 {
+	int output_w = 0, output_h = 0, window_w = 0, window_h = 0;
+
+	if (g_renderer)
+		SDL_GetRendererOutputSize(g_renderer, &output_w, &output_h);
+	if (g_window)
+		SDL_GetWindowSize(g_window, &window_w, &window_h);
+	fprintf(stderr,
+		"ermReader DEBUG framebuffer: requested=%dx%d renderer_output=%dx%d window=%dx%d reader_rotation=%d display_rotation=%d total_rotation=%d\\n",
+		w, h, output_w, output_h, window_w, window_h,
+		g_reader_rotation, g_display_rotation,
+		(g_reader_rotation + g_display_rotation) & 3);
 	DestroyFramebuffer();
 	g_fb = SDL_CreateRGBSurfaceWithFormat( 0, w, h, 32, SDL_PIXELFORMAT_XRGB8888 );
 	if (!g_fb)
@@ -285,6 +296,10 @@ static void	Present( void )
 	int ow, oh;
 	SDL_Rect dst;
 	double angle = (double)(((g_reader_rotation + g_display_rotation) & 3) * 90);
+	static int last_logical_w = -1, last_logical_h = -1;
+	static int last_output_w = -1, last_output_h = -1;
+	static int last_window_w = -1, last_window_h = -1;
+	static int last_rotation = -1;
 
 	if (!g_fb || !g_texture)
 		return;
@@ -292,10 +307,32 @@ static void	Present( void )
 	SDL_RenderClear(g_renderer);
 	if (SDL_GetRendererOutputSize(g_renderer, &ow, &oh) == 0)
 	{
+		int window_w = 0, window_h = 0;
+		SDL_GetWindowSize(g_window, &window_w, &window_h);
 		dst.w = g_fb->w;
 		dst.h = g_fb->h;
 		dst.x = (ow - dst.w) / 2;
 		dst.y = (oh - dst.h) / 2;
+		if (last_logical_w != g_fb->w || last_logical_h != g_fb->h
+			|| last_output_w != ow || last_output_h != oh
+			|| last_window_w != window_w || last_window_h != window_h
+			|| last_rotation != (int)(angle / 90.0))
+		{
+			fprintf(stderr,
+				"ermReader DEBUG present: framebuffer=%dx%d overlay=%dx%d renderer_output=%dx%d window=%dx%d dst={x:%d y:%d w:%d h:%d} reader_rotation=%d display_rotation=%d angle=%.0f\\n",
+				g_fb->w, g_fb->h,
+				g_overlay_fb ? g_overlay_fb->w : 0,
+				g_overlay_fb ? g_overlay_fb->h : 0,
+				ow, oh, window_w, window_h, dst.x, dst.y, dst.w, dst.h,
+				g_reader_rotation, g_display_rotation, angle);
+			last_logical_w = g_fb->w;
+			last_logical_h = g_fb->h;
+			last_output_w = ow;
+			last_output_h = oh;
+			last_window_w = window_w;
+			last_window_h = window_h;
+			last_rotation = (int)(angle / 90.0);
+		}
 		SDL_RenderCopyEx(g_renderer, g_texture, NULL, &dst, angle, NULL,
 			SDL_FLIP_NONE);
 		/* UI follows reader rotation. */
@@ -898,6 +935,29 @@ static void RenderTOCContent(SDL_Surface *display)
 		start = g_toc_sel - (max_lines * 2 / 3);
 		if (start < 0) start = 0;
 		if (start + max_lines > g_toc_count) start = g_toc_count - max_lines;
+	}
+	{
+		static int last_w = -1, last_h = -1, last_sel = -1;
+		static int last_start = -1, last_max_lines = -1, last_panel = -1;
+		if (last_w != display->w || last_h != display->h
+			|| last_sel != g_toc_sel || last_start != start
+			|| last_max_lines != max_lines || last_panel != panel_extent)
+		{
+			fprintf(stderr,
+				"ermReader DEBUG toc: surface=%dx%d panel_extent=%d content={x:%d y:%d w:%d h:%d} y0=%d line_h=%d max_lines=%d toc_count=%d selected=%d start=%d visible_end=%d selected_row=%d rotations={reader:%d display:%d total:%d}\\n",
+				display->w, display->h, panel_extent,
+				origin_x, origin_y, content_w, content_h,
+				y0, line_h, max_lines, g_toc_count, g_toc_sel,
+				start, start + max_lines - 1, g_toc_sel - start,
+				g_reader_rotation, g_display_rotation,
+				(g_reader_rotation + g_display_rotation) & 3);
+			last_w = display->w;
+			last_h = display->h;
+			last_sel = g_toc_sel;
+			last_start = start;
+			last_max_lines = max_lines;
+			last_panel = panel_extent;
+		}
 	}
 
 	for (i = start; i < g_toc_count && i < start + max_lines; i++)

@@ -982,6 +982,7 @@ static Uint8 MapControllerButton(ErmReader_RTD *rtd, Uint8 button)
 {
 	int rotation = ErmReader_IsDocValid(rtd) ? (rtd->doc->rotation & 3) : 0;
 	int face_rotation = rtd->face_buttons_rotate ? rotation : 0;
+	int dpad_rotation = g_select_button_held ? face_rotation : rotation;
 
 	if (rtd->xbox_layout)
 	{
@@ -991,8 +992,9 @@ static Uint8 MapControllerButton(ErmReader_RTD *rtd, Uint8 button)
 		else if (button == SDL_CONTROLLER_BUTTON_Y) button = SDL_CONTROLLER_BUTTON_X;
 	}
 
-	/* D-pad directions always follow the reader orientation. */
-	switch (rotation)
+	/* Plain D-pad navigation always follows document orientation. When held
+	 * with Select, it follows the face-button rotation setting instead. */
+	switch (dpad_rotation)
 	{
 		case 1:
 			switch (button) {

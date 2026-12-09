@@ -607,19 +607,30 @@ static void QueueUITextWithBackground(SDL_Surface *display, int x, int y,
 
 /* TOC and Help share this glyph-measured row-highlight path. */
 static void QueueUITextWithRowHighlight(SDL_Surface *display, int x, int y,
- int max_width, int line_height, int font_size, const char *text,
- Uint8 r, Uint8 g, Uint8 b, int hx, int hw, int hh, Uint32 color)
+	int max_width, int line_height, int font_size, const char *text,
+	Uint8 r, Uint8 g, Uint8 b, int highlight_x, int highlight_width,
+	int highlight_height, Uint32 highlight_color)
 {
- int before = g_pending_ui_text_count;
- QueueUIText(display,x,y,max_width,line_height,font_size,text,r,g,b);
- if (g_pending_ui_text_count > before) {
-  PendingUIText *p = &g_pending_ui_text[g_pending_ui_text_count-1];
-  p->highlight_x=hx; p->highlight_width=hw; p->highlight_height=hh; p->highlight_color=color;
- } else if (display && hw>0 && hh>0) {
-  SDL_Rect box={hx,(y*4+2)/3,hw,hh};
-  SDL_FillRect(display,&box,color);
-  DrawUtf8Bitmap(display,x,y,max_width,line_height,text,r,g,b);
- }
+	int before = g_pending_ui_text_count;
+
+	QueueUIText(display, x, y, max_width, line_height, font_size,
+		text, r, g, b);
+	if (g_pending_ui_text_count > before) {
+		PendingUIText *pending = &g_pending_ui_text[g_pending_ui_text_count - 1];
+		pending->highlight_x = highlight_x;
+		pending->highlight_width = highlight_width;
+		pending->highlight_height = highlight_height;
+		pending->highlight_color = highlight_color;
+	} else if (display && highlight_width > 0 && highlight_height > 0) {
+		/* QueueUIText already used the bitmap fallback. Redraw it over the
+		 * highlight so the fallback preserves the same text-on-top layering. */
+		SDL_Rect box = {
+			highlight_x, (y * 4 + 2) / 3,
+			highlight_width, highlight_height
+		};
+		SDL_FillRect(display, &box, highlight_color);
+		DrawUtf8Bitmap(display, x, y, max_width, line_height, text, r, g, b);
+	}
 }
 
 static SDL_Surface *g_cached_ui_surface;
@@ -722,43 +733,86 @@ static void FlushUIText(SDL_Surface *display, db_doc *doc)
 			SDL_Rect box;
 			int x, y, top = rendered->h, bottom = -1, rightmost = -1;
 			int line_top, line_bottom;
-			if (pending->surface != display || (pending->background_height <= 0 && pending->highlight_height <= 0))
+
+			if (pending->surface != display
+				|| (pending->background_height <= 0
+					&& pending->highlight_height <= 0))
 				continue;
+
 			line_top = (item->y * 4 + 2) / 3;
 			line_bottom = line_top + (item->line_height * 4 + 2) / 3;
-			if (line_top < 0) line_top = 0;
-			if (line_bottom > rendered->h) line_bottom = rendered->h;
+			if (line_top < 0)
+				line_top = 0;
+			if (line_bottom > rendered->h)
+				line_bottom = rendered->h;
+
 			for (y = line_top; y < line_bottom; y++) {
-				for (x = item->x; x < item->x + item->max_width && x < rendered->w; x++) {
-					Uint32 pixel; Uint8 rr, gg, bb, aa;
-					if (x < 0) continue;
-					memcpy(&pixel, (Uint8 *)rendered->pixels + y * rendered->pitch + x * rendered->format->BytesPerPixel, rendered->format->BytesPerPixel);
+				for (x = item->x; x < item->x + item->max_width
+					&& x < rendered->w; x++) {
+					Uint32 pixel;
+					Uint8 rr, gg, bb, aa;
+
+					if (x < 0)
+						continue;
+					memcpy(&pixel, (Uint8 *)rendered->pixels
+						+ y * rendered->pitch
+						+ x * rendered->format->BytesPerPixel,
+						rendered->format->BytesPerPixel);
 					SDL_GetRGBA(pixel, rendered->format, &rr, &gg, &bb, &aa);
-					if (aa > 8) { if (x > rightmost) rightmost = x; if (y < top) top = y; if (y > bottom) bottom = y; }
+					if (aa > 8) {
+						if (x > rightmost) rightmost = x;
+						if (y < top) top = y;
+						if (y > bottom) bottom = y;
+					}
 				}
 			}
-			if (rightmost < item->x) continue;
+			if (rightmost < item->x)
+				continue;
+
 			if (pending->background_height > 0) {
 				box.x = item->x - pending->background_padding_left;
 				box.y = line_top + pending->background_y_offset;
-				box.w = rightmost - item->x + 1 + pending->background_padding_left + pending->background_padding_right;
+				box.w = rightmost - item->x + 1
+					+ pending->background_padding_left
+					+ pending->background_padding_right;
 				box.h = pending->background_height;
-				if (box.x < 0) { box.w += box.x; box.x = 0; }
-				if (box.y < 0) { box.h += box.y; box.y = 0; }
-				if (box.x + box.w > display->w) box.w = display->w - box.x;
-				if (box.y + box.h > display->h) box.h = display->h - box.y;
-				if (box.w > 0 && box.h > 0) SDL_FillRect(display, &box, pending->background_color);
+				if (box.x < 0) {
+					box.w += box.x;
+					box.x = 0;
+				}
+				if (box.y < 0) {
+					box.h += box.y;
+					box.y = 0;
+				}
+				if (box.x + box.w > display->w)
+					box.w = display->w - box.x;
+				if (box.y + box.h > display->h)
+					box.h = display->h - box.y;
+				if (box.w > 0 && box.h > 0)
+					SDL_FillRect(display, &box, pending->background_color);
 			}
+
 			if (pending->highlight_height > 0 && bottom >= top) {
 				int ink_height = bottom - top + 1;
+
 				box.x = pending->highlight_x;
 				box.y = top - (pending->highlight_height - ink_height) / 2;
-				box.w = pending->highlight_width; box.h = pending->highlight_height;
-				if (box.x < 0) { box.w += box.x; box.x = 0; }
-				if (box.y < 0) { box.h += box.y; box.y = 0; }
-				if (box.x + box.w > display->w) box.w = display->w - box.x;
-				if (box.y + box.h > display->h) box.h = display->h - box.y;
-				if (box.w > 0 && box.h > 0) SDL_FillRect(display, &box, pending->highlight_color);
+				box.w = pending->highlight_width;
+				box.h = pending->highlight_height;
+				if (box.x < 0) {
+					box.w += box.x;
+					box.x = 0;
+				}
+				if (box.y < 0) {
+					box.h += box.y;
+					box.y = 0;
+				}
+				if (box.x + box.w > display->w)
+					box.w = display->w - box.x;
+				if (box.y + box.h > display->h)
+					box.h = display->h - box.y;
+				if (box.w > 0 && box.h > 0)
+					SDL_FillRect(display, &box, pending->highlight_color);
 			}
 		}
 		SDL_BlitSurface(rendered, NULL, display, NULL);
@@ -778,8 +832,11 @@ static void FlushUIText(SDL_Surface *display, db_doc *doc)
 					SDL_FillRect(display, &box, pending->background_color);
 				}
 				if (pending->highlight_height > 0) {
-					SDL_Rect box = { pending->highlight_x, (pending->item.y*4+2)/3, pending->highlight_width, pending->highlight_height };
-					SDL_FillRect(display,&box,pending->highlight_color);
+					SDL_Rect box = {
+						pending->highlight_x, (pending->item.y * 4 + 2) / 3,
+						pending->highlight_width, pending->highlight_height
+					};
+					SDL_FillRect(display, &box, pending->highlight_color);
 				}
 				DrawUtf8Bitmap(display, pending->item.x, pending->item.y,
 					pending->item.max_width, pending->item.line_height,

@@ -25,6 +25,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <math.h>
+#include <limits.h>
 /* SDL2 installations differ on whether the SDL2 directory itself is
  * part of the include path. Support both layouts without source changes. */
 #if defined(__has_include)
@@ -795,17 +796,16 @@ static void FlushUIText(SDL_Surface *display, db_doc *doc)
 		}
 		if (out != i) g_pending_ui_text[out] = g_pending_ui_text[i];
 		out++;
-	}	g_pending_ui_text_count = out;
+	}
+	g_pending_ui_text_count = out;
 }
 void DrawString(SDL_Surface *display, int x, int y, const char *str, Uint32 color)
 {
-	/* Keep fixed ASCII UI labels on the immediate, allocation-free path.
-	 * Only document-derived UTF-8 labels use the cached MuPDF renderer. */
+	/* Fixed ASCII labels and error messages use the allocation-free bitmap path. */
 	DrawStringBitmap(display, x, y, str, color);
 }
 
-/* Retain the previous lightweight ASCII-only UI renderer while the Unicode
- * implementation is redesigned around cached text surfaces. */
+/* Queue Unicode labels for one batched MuPDF render per overlay surface. */
 static int DrawUtf8(SDL_Surface *display, int x, int y, int max_w, int line_h,
 	const char *utf8, Uint8 r, Uint8 g, Uint8 b)
 {
@@ -905,30 +905,37 @@ static void	EnsureTOC( ErmReader_RTD *rtd )
 	return;
 }
 
-static void	CollectVisible( TOCNode *node, int depth, TOCEntry **arr, int *count, int *cap )
+static int CollectVisible(TOCNode *node, int depth, TOCEntry **arr,
+	int *count, int *cap)
 {
-	int	i;
-	
-	for (i = 0; i < node->n_children; i++)
-	{
-		TOCNode	*c = node->children[i];
-		
-		if (*count >= *cap)
-		{
-			*cap = *cap ? *cap * 2 : 32;
-			*arr = realloc( *arr, *cap * sizeof( TOCEntry ) );
-			if (!*arr)
-				return;
+	int i;
+
+	for (i = 0; i < node->n_children; i++) {
+		TOCNode *child = node->children[i];
+
+		if (*count >= *cap) {
+			int new_cap;
+			TOCEntry *grown;
+
+			if (*cap > INT_MAX / 2)
+				return -1;
+			new_cap = *cap ? *cap * 2 : 32;
+			if ((size_t)new_cap > SIZE_MAX / sizeof(**arr))
+				return -1;
+			grown = realloc(*arr, (size_t)new_cap * sizeof(**arr));
+			if (!grown)
+				return -1;
+			*arr = grown;
+			*cap = new_cap;
 		}
-		
-		(*arr)[*count].node = c;
+
+		(*arr)[*count].node = child;
 		(*arr)[*count].depth = depth;
 		(*count)++;
-		if (c->open)
-			CollectVisible( c, depth + 1, arr, count, cap );
+		if (child->open && CollectVisible(child, depth + 1, arr, count, cap))
+			return -1;
 	}
-	
-	return;
+	return 0;
 }
 
 static void	RebuildTOCFlat( void )
@@ -939,8 +946,11 @@ static void	RebuildTOCFlat( void )
 	free( g_toc_entries );
 	g_toc_entries = NULL;
 	g_toc_count = 0;
-	if (g_toc)
-		CollectVisible( g_toc, 0, &arr, &count, &cap );
+	if (g_toc && CollectVisible(g_toc, 0, &arr, &count, &cap)) {
+		free(arr);
+		arr = NULL;
+		count = 0;
+	}
 	g_toc_entries = arr;
 	g_toc_count = count;
 	if (g_toc_sel >= g_toc_count)
@@ -2698,7 +2708,6 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 
 		g_display_rotation = rtd->display_rotation & 3;
 		g_reader_rotation = ErmReader_IsDocValid(rtd) ? (rtd->doc->rotation & 3) : 0;
-		fprintf(stderr, "ermReader: logical rendering pipeline active\n");
 		if (rtd->flags & ERMREADER_FULLSCREEN)
 			wflags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
 		if (SDL_GetDesktopDisplayMode( 0, &dm ) == 0)
@@ -2713,7 +2722,7 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 		}
 		
 		SDL_SetHint( SDL_HINT_RENDER_SCALE_QUALITY, "0" );
-		g_window = SDL_CreateWindow( "ermReader - the PDF reader", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, ww, wh, wflags );
+		g_window = SDL_CreateWindow( "ermReader - the document reader", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, ww, wh, wflags );
 		g_renderer = g_window ? SDL_CreateRenderer( g_window, -1, 0 ) : NULL;
 		if (g_renderer)
 		{

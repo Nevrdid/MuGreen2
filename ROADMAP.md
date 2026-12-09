@@ -21,13 +21,6 @@ This file describes work that is still ahead. Completed features and implementat
 ### SDL controller mapping
 
 - Verify custom SDL GameController mappings through both `SDL_GAMECONTROLLERCONFIG` and `SDL_GAMECONTROLLERCONFIG_FILE` on the target.
-- Keep controller detection/mapping feedback work with the controller-interface tasks in Phase 3.
-
-## Phase 3 — Reading and navigation
-
-### TOC and navigation workflows
-
-- Keep controller press/release semantics, modifier chords, triggers/axes, and bindings consistent across reading, TOC, and help overlays. Avoid changing a binding in one context without considering the others.
 
 ## Phase 4 — Rendering and performance
 
@@ -115,7 +108,6 @@ This file describes work that is still ahead. Completed features and implementat
 - Clean up remaining rename artefacts in the README: the “installed Mudocument files” wording, the obsolete single-PDF-per-invocation statement, and the unrelated font/compiler topics combined in the Build section.
 - Update the remaining generic “PDF reader” window title and the launcher usage placeholder from `<PDF file>` to document-neutral wording.
 - Remove or correct the stale backend source comment that still says the code has not been compiled on the target.
-- Verify whether L1/R1 page-turn direction is intentionally rotated at 90°/180° independently of `controls_rotate`. Document the intended distinction, or make shoulder behaviour follow the same setting as D-pad and face-button mappings.
 - Add a native-build `tests/smoke.sh` with generated PDF, CBZ, EPUB, TXT, corrupt-document, and password-protected-PDF fixtures. Exercise `-page-count`, `-export`, output validation, and documented exit codes in CI and release checks.
 
 ### Backend and UI hardening

@@ -1140,6 +1140,7 @@ int db_render_ui_text(db_doc *d, int width, int height,
 			 * then rendered at 4/3. Scale horizontal positions and widths into
 			 * that CSS coordinate space just as the page dimensions are scaled. */
 			int x = (item->x * 3 + 2) / 4;
+			int y = (item->y * 3 + 2) / 4;
 			int max_width = (item->max_width * 3 + 2) / 4;
 			int line_height = item->line_height > 0 ? item->line_height : 16;
 			int font_size = item->font_size > 0 ? item->font_size : 14;
@@ -1147,7 +1148,7 @@ int db_render_ui_text(db_doc *d, int width, int height,
 
 			if (!item->text || !*item->text || max_width <= 0)
 				continue;
-			if (item->x >= width || item->y >= height)
+			if (item->x >= width || y >= (height * 3 + 2) / 4)
 				continue;
 			if (max_width > width - item->x)
 				max_width = (width - item->x) * 3 / 4;
@@ -1155,7 +1156,7 @@ int db_render_ui_text(db_doc *d, int width, int height,
 				continue;
 			/* MuPDF's CSS subset supports block flow and margins, not absolute
 			 * positioning. Negative top margins preserve overlapping UI rows. */
-			margin_top = item->y - cursor_y;
+			margin_top = y - cursor_y;
 			if (ui_html_appendf(&html,
 				"<div style=\"display:block;margin-top:%dpx;margin-left:%dpx;"
 				"margin-right:0;margin-bottom:0;padding:0;width:%dpx;height:%dpx;"
@@ -1166,8 +1167,8 @@ int db_render_ui_text(db_doc *d, int width, int height,
 				|| ui_html_append_escaped(&html, item->text, max_width, font_size)
 				|| ui_html_appendf(&html, "</div>"))
 				goto memory_error;
-			if (item->y + line_height > cursor_y)
-				cursor_y = item->y + line_height;
+			if (y + line_height > cursor_y)
+				cursor_y = y + line_height;
 		}
 	}
 	if (ui_html_appendf(&html, "</body></html>"))

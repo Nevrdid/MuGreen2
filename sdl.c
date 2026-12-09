@@ -909,12 +909,15 @@ static void RenderTOCContent(SDL_Surface *display)
 	panel.y = origin_y;
 	panel.w = content_w;
 	panel.h = content_h;
-	SDL_FillRect(display, &panel, SDL_MapRGB(display->format, 0x24, 0x24, 0x24));
+	/* This is an ARGB overlay: make the panel explicitly opaque.
+	 * SDL_MapRGB does not document the alpha value we need here. */
+	SDL_FillRect(display, &panel,
+		SDL_MapRGBA(display->format, 0x30, 0x30, 0x30, 0xFF));
 
 	title_col = SDL_MapRGB(display->format, 0xE8, 0xE8, 0xE8);
 	entry_col = SDL_MapRGB(display->format, 0xB8, 0xB8, 0xB8);
 	sel_col = SDL_MapRGB(display->format, 0xFF, 0xFF, 0x00);
-	sel_bg = SDL_MapRGB(display->format, 0x2E, 0x2E, 0x5E);
+	sel_bg = SDL_MapRGBA(display->format, 0x2E, 0x2E, 0x5E, 0xFF);
 
 	x0 = origin_x + 8;
 	y0 = origin_y + 8;

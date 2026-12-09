@@ -60,4 +60,16 @@ int db_export_image(db_doc *d, int page, int max_w, int max_h, const char *path)
 int db_outline_load(db_doc *d, db_outline_item **items);
 void db_outline_free(db_outline_item *items, int count);
 
+/* A batch of UI text to render through MuPDF's HTML layout engine.
+ * Coordinates and dimensions are logical screen pixels. */
+typedef struct {
+	const char *text;
+	int x, y, max_width, line_height, font_size;
+	unsigned char r, g, b;
+} db_text_item;
+
+/* Render a batch of UTF-8 UI labels into a transparent RGBA bitmap.
+ * The caller owns *rgba and releases it with free(). */
+int db_render_ui_text(db_doc *d, int width, int height,
+	const db_text_item *items, int count, unsigned char **rgba, int *stride);
 #endif

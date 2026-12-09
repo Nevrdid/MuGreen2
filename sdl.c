@@ -177,6 +177,19 @@ static SDL_Surface *DrawSurface(void);
 static Uint8 *DstPixel(SDL_Surface *d, int lx, int ly);
 void DrawString(SDL_Surface *display, int x, int y, const char *str, Uint32 color);
 
+typedef struct {
+	SDL_Surface *surface;
+	db_text_item item;
+	char *owned_text;
+} PendingUIText;
+
+static PendingUIText *g_pending_ui_text;
+static int g_pending_ui_text_count;
+static int g_pending_ui_text_capacity;
+
+static void QueueUIText(SDL_Surface *display, int x, int y, int max_width,
+	int line_height, int font_size, const char *text, Uint8 r, Uint8 g, Uint8 b);
+static void FlushUIText(SDL_Surface *display, db_doc *doc);
 static void DrawStringBitmap(SDL_Surface *display, int x, int y,
 	const char *str, Uint32 color);
 static void DrawUtf8Bitmap(SDL_Surface *display, int x, int y, int max_w,
@@ -460,9 +473,168 @@ static void DrawUtf8Bitmap(SDL_Surface *display, int x, int y, int max_w,
 		SDL_MapRGB(display->format, r, g, b));
 }
 
+static void QueueUIText(SDL_Surface *display, int x, int y, int max_width,
+	int line_height, int font_size, const char *text, Uint8 r, Uint8 g, Uint8 b)
+{
+	SDL_Rect clip;
+	PendingUIText *grown;
+	char *copy;
+	int right, bottom;
+
+	if (!display || !text || !*text || line_height <= 0)
+		return;
+	SDL_GetClipRect(display, &clip);
+	right = clip.x + clip.w;
+	bottom = clip.y + clip.h;
+	if (x < clip.x || y < clip.y || x >= right || y >= bottom)
+		return;
+	if (max_width <= 0 || max_width > right - x)
+		max_width = right - x;
+	if (line_height > bottom - y)
+		line_height = bottom - y;
+	if (max_width <= 0 || line_height <= 0)
+		return;
+	copy = strdup(text);
+	if (!copy) {
+		DrawUtf8Bitmap(display, x, y, max_width, line_height, text, r, g, b);
+		return;
+	}
+	if (g_pending_ui_text_count == g_pending_ui_text_capacity) {
+		int capacity = g_pending_ui_text_capacity
+			? g_pending_ui_text_capacity * 2 : 32;
+		grown = realloc(g_pending_ui_text,
+			(size_t)capacity * sizeof(*grown));
+		if (!grown) {
+			free(copy);
+			DrawUtf8Bitmap(display, x, y, max_width, line_height, text, r, g, b);
+			return;
+		}
+		g_pending_ui_text = grown;
+		g_pending_ui_text_capacity = capacity;
+	}
+	{
+		PendingUIText *pending = &g_pending_ui_text[g_pending_ui_text_count++];
+		pending->surface = display;
+		pending->owned_text = copy;
+		pending->item.text = copy;
+		pending->item.x = x;
+		pending->item.y = y;
+		pending->item.max_width = max_width;
+		pending->item.line_height = line_height;
+		pending->item.font_size = font_size;
+		pending->item.r = r;
+		pending->item.g = g;
+		pending->item.b = b;
+	}
+}
+
+static SDL_Surface *g_cached_ui_surface;
+static unsigned long long g_cached_ui_hash;
+static int g_cached_ui_width, g_cached_ui_height, g_cached_ui_count;
+
+static unsigned long long UIHashBytes(unsigned long long hash, const void *data, size_t length)
+{
+	const unsigned char *p = (const unsigned char *)data;
+	size_t i;
+	for (i = 0; i < length; i++) { hash ^= p[i]; hash *= 1099511628211ULL; }
+	return hash;
+}
+
+static unsigned long long UIHashItems(const db_text_item *items, int count, int width, int height)
+{
+	unsigned long long hash = 1469598103934665603ULL;
+	int i;
+	hash = UIHashBytes(hash, &width, sizeof(width));
+	hash = UIHashBytes(hash, &height, sizeof(height));
+	hash = UIHashBytes(hash, &count, sizeof(count));
+	for (i = 0; i < count; i++) {
+		const db_text_item *item = &items[i];
+		hash = UIHashBytes(hash, &item->x, sizeof(item->x));
+		hash = UIHashBytes(hash, &item->y, sizeof(item->y));
+		hash = UIHashBytes(hash, &item->max_width, sizeof(item->max_width));
+		hash = UIHashBytes(hash, &item->line_height, sizeof(item->line_height));
+		hash = UIHashBytes(hash, &item->font_size, sizeof(item->font_size));
+		hash = UIHashBytes(hash, &item->r, sizeof(item->r));
+		hash = UIHashBytes(hash, &item->g, sizeof(item->g));
+		hash = UIHashBytes(hash, &item->b, sizeof(item->b));
+		if (item->text) hash = UIHashBytes(hash, item->text, strlen(item->text) + 1);
+	}
+	return hash;
+}
+
+static void FlushUIText(SDL_Surface *display, db_doc *doc)
+{
+	db_text_item *items = NULL;
+	unsigned char *rgba = NULL;
+	SDL_Surface *source = NULL, *rendered = NULL;
+	int count = 0, i, out = 0, stride = 0, result = -1;
+	unsigned long long hash = 0;
+
+	if (!display || !g_pending_ui_text_count) return;
+	for (i = 0; i < g_pending_ui_text_count; i++)
+		if (g_pending_ui_text[i].surface == display) count++;
+	if (!count) return;
+	items = malloc((size_t)count * sizeof(*items));
+	if (items) {
+		int n = 0;
+		for (i = 0; i < g_pending_ui_text_count; i++)
+			if (g_pending_ui_text[i].surface == display) items[n++] = g_pending_ui_text[i].item;
+		hash = UIHashItems(items, count, display->w, display->h);
+		if (g_cached_ui_surface && g_cached_ui_width == display->w
+			&& g_cached_ui_height == display->h && g_cached_ui_count == count
+			&& g_cached_ui_hash == hash) {
+			result = SDL_BlitSurface(g_cached_ui_surface, NULL, display, NULL);
+		} else if (doc) {
+			result = db_render_ui_text(doc, display->w, display->h, items, count, &rgba, &stride);
+			if (result == 0 && rgba) {
+				source = SDL_CreateRGBSurfaceWithFormatFrom(rgba, display->w, display->h,
+					32, stride, SDL_PIXELFORMAT_RGBA32);
+				if (source)
+					rendered = SDL_ConvertSurfaceFormat(source, SDL_PIXELFORMAT_RGBA32, 0);
+				if (!source || !rendered) result = -1;
+				else if (SDL_SetSurfaceBlendMode(rendered, SDL_BLENDMODE_BLEND) != 0)
+					result = -1;
+				else if (SDL_BlitSurface(rendered, NULL, display, NULL) != 0)
+					result = -1;
+				else if ((size_t)display->w * (size_t)display->h * 4u <= 4u * 1024u * 1024u) {
+					SDL_FreeSurface(g_cached_ui_surface);
+					g_cached_ui_surface = rendered;
+					rendered = NULL;
+					g_cached_ui_width = display->w;
+					g_cached_ui_height = display->h;
+					g_cached_ui_count = count;
+					g_cached_ui_hash = hash;
+				}
+			}
+		}
+	}
+	if (result != 0) {
+		for (i = 0; i < g_pending_ui_text_count; i++) {
+			PendingUIText *pending = &g_pending_ui_text[i];
+			if (pending->surface == display)
+				DrawUtf8Bitmap(display, pending->item.x, pending->item.y,
+					pending->item.max_width, pending->item.line_height,
+					pending->item.text, pending->item.r, pending->item.g, pending->item.b);
+		}
+	}
+	SDL_FreeSurface(source);
+	SDL_FreeSurface(rendered);
+	free(rgba);
+	free(items);
+	for (i = 0; i < g_pending_ui_text_count; i++) {
+		if (g_pending_ui_text[i].surface == display) { free(g_pending_ui_text[i].owned_text); continue; }
+		if (out != i) g_pending_ui_text[out] = g_pending_ui_text[i];
+		out++;
+	}
+	g_pending_ui_text_count = out;
+}
+
 void DrawString(SDL_Surface *display, int x, int y, const char *str, Uint32 color)
 {
-	DrawStringBitmap(display, x, y, str, color);
+	Uint8 r, g, b;
+	if (!display || !str) return;
+	SDL_GetRGB(color, display->format, &r, &g, &b);
+	QueueUIText(display, x, y, display->w - x, 14, 14, str, r, g, b);
 }
 
 /* Retain the previous lightweight ASCII-only UI renderer while the Unicode
@@ -472,7 +644,7 @@ static int DrawUtf8(SDL_Surface *display, int x, int y, int max_w, int line_h,
 {
 	if (!utf8 || !*utf8 || max_w <= 0 || line_h < 8)
 		return 0;
-	DrawUtf8Bitmap(display, x, y, max_w, line_h, utf8, r, g, b);
+	QueueUIText(display, x, y, max_w, line_h, 14, utf8, r, g, b);
 	return line_h;
 }
 
@@ -1791,6 +1963,8 @@ static int	Render( ErmReader_RTD *rtd, int *failed_page )
 		g_page_indicator_until = SDL_GetTicks() + PAGE_INDICATOR_DURATION_MS;
 		g_page_indicator_pending = 0;
 	}
+	FlushUIText(display, ErmReader_IsDocValid(rtd) ? rtd->doc->doc : NULL);
+
 	if (g_overlay_fb)
 	{
 		SDL_FillRect(g_overlay_fb, NULL,
@@ -1805,6 +1979,7 @@ static int	Render( ErmReader_RTD *rtd, int *failed_page )
 		if (g_state == NORMAL && g_action_message[0] && g_action_message_until
 			&& !SDL_TICKS_PASSED(SDL_GetTicks(), g_action_message_until))
 			RenderActionMessage(g_overlay_fb);
+		FlushUIText(g_overlay_fb, ErmReader_IsDocValid(rtd) ? rtd->doc->doc : NULL);
 	}
 	Present();
 	return *failed_page >= 0 ? -1 : 0;
@@ -2623,6 +2798,8 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 		SDL_DestroyRenderer( g_renderer );
 	if (g_window)
 		SDL_DestroyWindow( g_window );
+	SDL_FreeSurface(g_cached_ui_surface);
+	g_cached_ui_surface = NULL;
 	SDL_Quit();
 	
 	

@@ -80,7 +80,7 @@ int db_configure_font_dir(const char *directory)
                 return -1;
             chosen = fallback;
             if (mkdir(chosen, 0700) && errno != EEXIST) {
-                fprintf(stderr, "ermReader: warning: cannot create default font directory '%s': %s\\n",
+                fprintf(stderr, "ermReader: warning: cannot create default font directory '%s': %s\n",
                     chosen, strerror(errno));
                 free(g_font_dir);
                 g_font_dir = NULL;

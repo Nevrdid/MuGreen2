@@ -315,21 +315,19 @@ static bool LoadDocumentState(ErmReader_Document *doc)
         || fit < NATURAL || fit > PAGE)
         return false;
 
-    {
-        /* Keep the raw saved progress for the first real viewport layout.
-         * The existing proportional mapping remains useful for fixed-layout
-         * documents and as a safe pre-layout fallback. */
-        doc->restore_progress = saved_page_count <= 1 ? 0.0
-            : (double)(page - 1) / (double)(saved_page_count - 1);
-        doc->has_restore_progress = true;
-        if (saved_page_count <= 1 || doc->page_count <= 1)
-            page = 1;
-        else
-            page = 1 + (int)(((long long)(page - 1) * (doc->page_count - 1)
-                + (saved_page_count - 1) / 2) / (saved_page_count - 1));
-        if (page > doc->page_count)
-            page = doc->page_count;
-    }
+    /* Keep the raw saved progress for the first real viewport layout.
+     * The existing proportional mapping remains useful for fixed-layout
+     * documents and as a safe pre-layout fallback. */
+    doc->restore_progress = saved_page_count <= 1 ? 0.0
+        : (double)(page - 1) / (double)(saved_page_count - 1);
+    doc->has_restore_progress = true;
+    if (saved_page_count <= 1 || doc->page_count <= 1)
+        page = 1;
+    else
+        page = 1 + (int)(((long long)(page - 1) * (doc->page_count - 1)
+            + (saved_page_count - 1) / 2) / (saved_page_count - 1));
+    if (page > doc->page_count)
+        page = doc->page_count;
     doc->page_cur = page - 1;
     doc->finescale = ClampFineScale(scale);
     doc->xoffset = x < 0 ? 0 : x;

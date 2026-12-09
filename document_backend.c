@@ -1203,6 +1203,32 @@ int db_render_ui_text(db_doc *d, int width, int height,
 				samples + (size_t)y * (size_t)sample_stride,
 				(size_t)width * 4u);
 
+		/* Temporary alpha diagnostics: report whether MuPDF actually
+		 * returns transparent pixels outside glyphs or an opaque canvas. */
+		{
+			unsigned long zero_alpha = 0, partial_alpha = 0, full_alpha = 0;
+			unsigned int min_alpha = 255, max_alpha = 0;
+			size_t pixels = (size_t)width * (size_t)height, k;
+			for (k = 0; k < pixels; k++) {
+				unsigned int a = out[k * 4u + 3u];
+				if (a == 0) zero_alpha++;
+				else if (a == 255) full_alpha++;
+				else partial_alpha++;
+				if (a < min_alpha) min_alpha = a;
+				if (a > max_alpha) max_alpha = a;
+			}
+			fprintf(stderr, "UIRGBA: size=%dx%d stride=%d components=%d "
+				"alpha(zero=%lu partial=%lu full=%lu min=%u max=%u) "
+				"p00=%u,%u,%u,%u center=%u,%u,%u,%u\\n",
+				width, height, sample_stride, components,
+				zero_alpha, partial_alpha, full_alpha, min_alpha, max_alpha,
+				out[0], out[1], out[2], out[3],
+				out[((size_t)(height / 2) * (size_t)width + (size_t)(width / 2)) * 4u],
+				out[((size_t)(height / 2) * (size_t)width + (size_t)(width / 2)) * 4u + 1u],
+				out[((size_t)(height / 2) * (size_t)width + (size_t)(width / 2)) * 4u + 2u],
+				out[((size_t)(height / 2) * (size_t)width + (size_t)(width / 2)) * 4u + 3u]);
+		}
+
 	}
 	fz_always(ctx)
 	{

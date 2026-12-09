@@ -1219,7 +1219,7 @@ int db_render_ui_text(db_doc *d, int width, int height,
 			}
 			fprintf(stderr, "UIRGBA: size=%dx%d stride=%d components=%d "
 				"alpha(zero=%lu partial=%lu full=%lu min=%u max=%u) "
-				"p00=%u,%u,%u,%u center=%u,%u,%u,%u\\n",
+				"p00=%u,%u,%u,%u center=%u,%u,%u,%u\n",
 				width, height, sample_stride, components,
 				zero_alpha, partial_alpha, full_alpha, min_alpha, max_alpha,
 				out[0], out[1], out[2], out[3],

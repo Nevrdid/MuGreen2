@@ -852,8 +852,7 @@ static Uint8 MapControllerButton(ErmReader_RTD *rtd, Uint8 button)
 {
 	int rotation = ErmReader_IsDocValid(rtd) ? (rtd->doc->rotation & 3) : 0;
 	int face_rotation = rtd->face_buttons_rotate ? rotation : 0;
-	int dpad_rotation = g_select_button_held ? face_rotation
-		: (rtd->face_buttons_rotate ? 0 : rotation);
+	int dpad_rotation = g_select_button_held ? face_rotation : rotation;
 
 	if (rtd->xbox_layout)
 	{
@@ -863,8 +862,8 @@ static Uint8 MapControllerButton(ErmReader_RTD *rtd, Uint8 button)
 		else if (button == SDL_CONTROLLER_BUTTON_Y) button = SDL_CONTROLLER_BUTTON_X;
 	}
 
-	/* Plain D-pad navigation follows document orientation when face-button
-	 * rotation is off. Select+D-pad shortcuts belong to the face-button group. */
+	/* Plain D-pad navigation always follows document orientation. When held
+	 * with Select, it follows the face-button rotation setting instead. */
 	switch (dpad_rotation)
 	{
 		case 1:

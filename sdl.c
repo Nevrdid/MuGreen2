@@ -231,6 +231,9 @@ typedef struct {
 	SDL_Surface *surface;
 	db_text_item item;
 	char *owned_text;
+	int background_padding_left, background_padding_right;
+	int background_y_offset, background_height;
+	Uint32 background_color;
 } PendingUIText;
 
 static PendingUIText *g_pending_ui_text;
@@ -572,6 +575,30 @@ static void QueueUIText(SDL_Surface *display, int x, int y, int max_width,
 		pending->item.r = r;
 		pending->item.g = g;
 		pending->item.b = b;
+		pending->background_padding_left = 0;
+		pending->background_padding_right = 0;
+		pending->background_y_offset = 0;
+		pending->background_height = 0;
+		pending->background_color = 0;
+	}
+}
+
+static void QueueUITextWithBackground(SDL_Surface *display, int x, int y,
+	int max_width, int line_height, int font_size, const char *text,
+	Uint8 r, Uint8 g, Uint8 b, int pad_left, int pad_right,
+	int y_offset, int box_height, Uint32 background_color)
+{
+	int before = g_pending_ui_text_count;
+
+	QueueUIText(display, x, y, max_width, line_height, font_size,
+		text, r, g, b);
+	if (g_pending_ui_text_count > before) {
+		PendingUIText *pending = &g_pending_ui_text[g_pending_ui_text_count - 1];
+		pending->background_padding_left = pad_left;
+		pending->background_padding_right = pad_right;
+		pending->background_y_offset = y_offset;
+		pending->background_height = box_height;
+		pending->background_color = background_color;
 	}
 }
 
@@ -613,13 +640,12 @@ static void FlushUIText(SDL_Surface *display, db_doc *doc)
 {
 	db_text_item *items = NULL;
 	unsigned char *rgba = NULL;
-	SDL_Surface *source = NULL;
+	SDL_Surface *source = NULL, *rendered = NULL;
 	int count = 0, i, out = 0, stride = 0, result = -1;
 	int text_width;
 	unsigned long long hash = 0;
 
 	if (!display || !g_pending_ui_text_count) return;
-	/* UI text may be positioned on either side of the viewport. */
 	text_width = display->w;
 	for (i = 0; i < g_pending_ui_text_count; i++)
 		if (g_pending_ui_text[i].surface == display) count++;
@@ -633,14 +659,14 @@ static void FlushUIText(SDL_Surface *display, db_doc *doc)
 		if (g_cached_ui_surface && g_cached_ui_width == text_width
 			&& g_cached_ui_height == display->h && g_cached_ui_count == count
 			&& g_cached_ui_hash == hash) {
-			result = SDL_BlitSurface(g_cached_ui_surface, NULL, display, NULL);
+			rendered = g_cached_ui_surface;
+			result = 0;
 		} else if (doc) {
-			result = db_render_ui_text(doc, text_width, display->h, items, count, &rgba, &stride);
+			result = db_render_ui_text(doc, text_width, display->h,
+				items, count, &rgba, &stride);
 			if (result == 0 && rgba) {
-				source = SDL_CreateRGBSurfaceWithFormat(0, text_width, display->h,
-					32, SDL_PIXELFORMAT_RGBA32);
-				/* The cache must own its pixels. Wrapping MuPDF's buffer here
-				 * left the cached SDL surface pointing at memory freed below. */
+				source = SDL_CreateRGBSurfaceWithFormat(0, text_width,
+					display->h, 32, SDL_PIXELFORMAT_RGBA32);
 				if (!source) result = -1;
 				else {
 					int y;
@@ -649,35 +675,96 @@ static void FlushUIText(SDL_Surface *display, db_doc *doc)
 							rgba + y * stride, (size_t)text_width * 4u);
 					if (SDL_SetSurfaceBlendMode(source, SDL_BLENDMODE_BLEND) != 0)
 						result = -1;
-					else if (SDL_BlitSurface(source, NULL, display, NULL) != 0)
-						result = -1;
-					else if ((size_t)text_width * (size_t)display->h * 4u <= 4u * 1024u * 1024u) {
-						SDL_FreeSurface(g_cached_ui_surface);
-						g_cached_ui_surface = source;
-						source = NULL;
-						g_cached_ui_width = text_width;
-						g_cached_ui_height = display->h;
-						g_cached_ui_count = count;
-						g_cached_ui_hash = hash;
+					else {
+						rendered = source;
+						if ((size_t)text_width * (size_t)display->h * 4u
+							<= 4u * 1024u * 1024u) {
+							SDL_FreeSurface(g_cached_ui_surface);
+							g_cached_ui_surface = source;
+							source = NULL;
+							g_cached_ui_width = text_width;
+							g_cached_ui_height = display->h;
+							g_cached_ui_count = count;
+							g_cached_ui_hash = hash;
+							rendered = g_cached_ui_surface;
+						}
 					}
 				}
 			}
 		}
 	}
-	if (result != 0) {
+	if (result == 0 && rendered) {
+		/* Measure the visible glyph bounds from MuPDF's own RGBA output.
+		 * This follows the selected font and size without a second render. */
 		for (i = 0; i < g_pending_ui_text_count; i++) {
 			PendingUIText *pending = &g_pending_ui_text[i];
-			if (pending->surface == display)
+			db_text_item *item = &pending->item;
+			SDL_Rect box;
+			int x, y, rightmost = -1;
+			if (pending->surface != display || pending->background_height <= 0)
+				continue;
+			for (y = (item->y * 4 + 2) / 3;
+				y < (item->y * 4 + 2) / 3 + (item->line_height * 4 + 2) / 3
+					&& y < rendered->h; y++) {
+				if (y < 0) continue;
+				for (x = item->x; x < item->x + item->max_width
+					&& x < rendered->w; x++) {
+					Uint32 pixel;
+					Uint8 rr, gg, bb, aa;
+					if (x < 0) continue;
+					memcpy(&pixel, (Uint8 *)rendered->pixels
+						+ y * rendered->pitch
+						+ x * rendered->format->BytesPerPixel,
+						rendered->format->BytesPerPixel);
+					SDL_GetRGBA(pixel, rendered->format, &rr, &gg, &bb, &aa);
+					if (aa > 8 && x > rightmost) rightmost = x;
+				}
+			}
+			if (rightmost < item->x) continue;
+			box.x = item->x - pending->background_padding_left;
+			box.y = (item->y * 4 + 2) / 3
+				+ pending->background_y_offset;
+			box.w = rightmost - item->x + 1
+				+ pending->background_padding_left
+				+ pending->background_padding_right;
+			box.h = pending->background_height;
+			if (box.x < 0) { box.w += box.x; box.x = 0; }
+			if (box.y < 0) { box.h += box.y; box.y = 0; }
+			if (box.x + box.w > display->w) box.w = display->w - box.x;
+			if (box.y + box.h > display->h) box.h = display->h - box.y;
+			if (box.w > 0 && box.h > 0)
+				SDL_FillRect(display, &box, pending->background_color);
+		}
+		SDL_BlitSurface(rendered, NULL, display, NULL);
+	} else {
+		for (i = 0; i < g_pending_ui_text_count; i++) {
+			PendingUIText *pending = &g_pending_ui_text[i];
+			if (pending->surface == display) {
+				if (pending->background_height > 0) {
+					SDL_Rect box = {
+						pending->item.x - pending->background_padding_left,
+						(pending->item.y * 4 + 2) / 3
+							+ pending->background_y_offset,
+						pending->item.max_width + pending->background_padding_left
+							+ pending->background_padding_right,
+						pending->background_height
+					};
+					SDL_FillRect(display, &box, pending->background_color);
+				}
 				DrawUtf8Bitmap(display, pending->item.x, pending->item.y,
 					pending->item.max_width, pending->item.line_height,
 					pending->item.text, pending->item.r, pending->item.g, pending->item.b);
+			}
 		}
 	}
 	SDL_FreeSurface(source);
 	free(rgba);
 	free(items);
 	for (i = 0; i < g_pending_ui_text_count; i++) {
-		if (g_pending_ui_text[i].surface == display) { free(g_pending_ui_text[i].owned_text); continue; }
+		if (g_pending_ui_text[i].surface == display) {
+			free(g_pending_ui_text[i].owned_text);
+			continue;
+		}
 		if (out != i) g_pending_ui_text[out] = g_pending_ui_text[i];
 		out++;
 	}
@@ -1983,34 +2070,27 @@ static int EstimateOverlayTextWidth(const char *text)
 
 static void RenderActionMessage(SDL_Surface *display)
 {
+	int text_chars = 0, old_box_w;
 	SDL_Rect box;
 	const unsigned char *p;
-	int text_chars = 0, estimated_w = EstimateOverlayTextWidth(g_action_message);
-	int old_box_w;
 	Uint32 bg = SDL_MapRGB(display->format, 0x30, 0x30, 0x30);
 
 	for (p = (const unsigned char *)g_action_message; *p; p++)
 		if ((*p & 0xC0) != 0x80) text_chars++;
 	old_box_w = text_chars * 12 + 24;
-	box.w = estimated_w + 24;
-	if (box.w > display->w - 16) box.w = display->w - 16;
-	if (box.w < 1) return;
-	box.h = 28;
-	/* Preserve the former left edge; the old fixed-width estimate only
-	 * overestimated the right-hand side of the background. */
 	box.x = (display->w - old_box_w) / 2;
 	if (box.x < 8) box.x = 8;
-	box.y = display->h - box.h - 8;
-	SDL_FillRect(display, &box, bg);
-	QueueUIText(display, box.x + 12, (box.y + 3) * 3 / 4, box.w - 24, 18,
-		15, g_action_message, 0xF0, 0xF0, 0xF0);
+	box.y = display->h - 28 - 8;
+	QueueUITextWithBackground(display, box.x + 12,
+		(box.y + 3) * 3 / 4, display->w - box.x - 20, 18, 15,
+		g_action_message, 0xF0, 0xF0, 0xF0, 12, 12, -3, 28, bg);
 }
 
 static void RenderLogicalPageIndicator(SDL_Surface *display, ErmReader_RTD *rtd,
 	ErmReader_Document *doc)
 {
 	char label[64];
-	int first = doc->page_cur, last = first, box_w;
+	int first = doc->page_cur, last = first, old_box_w;
 	SDL_Rect box;
 	Uint32 bg = SDL_MapRGB(display->format, 0x30, 0x30, 0x30);
 	Uint32 fg = SDL_MapRGB(display->format, 0xF0, 0xF0, 0xF0);
@@ -2027,12 +2107,12 @@ static void RenderLogicalPageIndicator(SDL_Surface *display, ErmReader_RTD *rtd,
 		snprintf(label, sizeof(label), "%d-%d / %d", first + 1, last + 1, doc->page_count);
 	else
 		snprintf(label, sizeof(label), "%d / %d", first + 1, doc->page_count);
-	box_w = EstimateOverlayTextWidth(label) + 16;
+	old_box_w = (int)strlen(label) * 12 + 16;
 	/* Keep the original centered estimate's left edge; trim only excess
 	 * background space on the right. */
-	box.x = (display->w - ((int)strlen(label) * 12 + 16)) / 2;
+	box.x = (display->w - old_box_w) / 2;
 	box.y = 8;
-	box.w = box_w;
+	box.w = old_box_w;
 	box.h = 24;
 	SDL_FillRect(display, &box, bg);
 	QueueUIText(display, box.x + 8, (box.y + 2) * 3 / 4, box.w - 16, 18,

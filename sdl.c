@@ -898,7 +898,7 @@ static void	SyncTOCToPage( int page )
 static void RenderTOCContent(SDL_Surface *display)
 {
 	SDL_Rect panel, hl;
-	Uint32 entry_col, sel_col, sel_bg;
+	Uint32 sel_bg;
 	int panel_extent, content_w, content_h, origin_x, origin_y;
 	int x0, y0, line_h, visual_line_h, max_lines, start, i, indent, text_w;
 	Uint8 er, eg, eb;
@@ -928,8 +928,6 @@ static void RenderTOCContent(SDL_Surface *display)
 	SDL_FillRect(display, &panel,
 		SDL_MapRGBA(display->format, 0x30, 0x30, 0x30, 0xFF));
 
-	entry_col = SDL_MapRGB(display->format, 0xB8, 0xB8, 0xB8);
-	sel_col = SDL_MapRGB(display->format, 0xFF, 0xFF, 0x00);
 	sel_bg = SDL_MapRGBA(display->format, 0x2E, 0x2E, 0x5E, 0xFF);
 
 	x0 = origin_x + 8;
@@ -945,7 +943,8 @@ static void RenderTOCContent(SDL_Surface *display)
 
 	if (g_toc_count <= 0)
 	{
-		DrawString(display, x0, y0, "No table of contents", entry_col);
+		DrawUtf8(display, x0, y0, content_w - 16, line_h,
+			"No table of contents", 0xB8, 0xB8, 0xB8);
 		return;
 	}
 
@@ -979,8 +978,11 @@ static void RenderTOCContent(SDL_Surface *display)
 
 		indent = x0 + g_toc_entries[i].depth * 21;
 		if (n->n_children > 0)
-			DrawString(display, (indent * 4 + 2) / 3, (y * 4 + 2) / 3,
-				n->open ? "-" : "+", i == g_toc_sel ? sel_col : entry_col);
+			DrawUtf8(display, indent + 2, y, 22, line_h,
+				n->open ? "-" : "+",
+				i == g_toc_sel ? 0xFF : 0xB8,
+				i == g_toc_sel ? 0xFF : 0xB8,
+				i == g_toc_sel ? 0x00 : 0xB8);
 
 		text_w = origin_x + content_w - indent - 28;
 		if (text_w < 8) text_w = 8;

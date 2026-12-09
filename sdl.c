@@ -836,9 +836,6 @@ static void StopHeldZoom(void)
 	g_zoom_button = -1;
 	g_zoom_repeated = false;
 	g_zoom_next = 0;
-	g_zoom_button = -1;
-	g_zoom_repeated = false;
-	g_zoom_next = 0;
 }
 
 static int IsDpadButton(Uint8 button)
@@ -1009,10 +1006,11 @@ static int LogicalPDFPageDelta(ErmReader_RTD *rtd, Uint8 button)
 			return 0;
 	}
 
-	/* D-pad directions are already logical after rotation mapping.
-	 * Up always moves to the previous document page and Down to the next,
-	 * regardless of reading direction. RTL reverses only horizontal
-	 * page progression. This affects page turns at an edge, not panning. */
+	/* D-pad directions are already logical after optional control rotation.
+	 * Up always moves to the previous document page and Down to the next.
+	 * L1/R1 are semantic previous/next controls and do not rotate with the page.
+	 * RTL reverses horizontal page progression for both. This affects page
+	 * turns at an edge, not panning. */
 	if (button == SDL_CONTROLLER_BUTTON_LEFTSHOULDER
 		|| button == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER) {
 		if (rtd->right_to_left)
@@ -1993,7 +1991,7 @@ static void RenderHelpContent(SDL_Surface *display)
 			DrawString( display, x0, y, line, title_col );
 		else if (strncmp( line, "In ", 3 ) == 0
 			|| !strncmp( line, "Game controller controls", 24 )
-			|| !strncmp( line, "Hotkey shortcuts", 16 )
+			|| !strncmp( line, "Reader shortcuts", 16 )
 			|| !strcmp( line, "Optional / unbound (NULL)" )
 			|| !strcmp( line, "About ermReader" ))
 			DrawString( display, x0, y, line, title_col );

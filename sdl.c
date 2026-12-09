@@ -2858,7 +2858,7 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 							else if (g_state == HELP) g_state = HelpInput( rtd, button, &flags );
 						}
 						else if (g_state == TOC) g_state = TOCInput( rtd, button, &flags );
-						else if (g_state == HELP) g_state = HelpInput( button, &flags );
+						else if (g_state == HELP) g_state = HelpInput( rtd, button, &flags );
 						break;
 					}
 					if ((button == SDL_CONTROLLER_BUTTON_X || button == SDL_CONTROLLER_BUTTON_Y)
@@ -2869,7 +2869,7 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 						g_zoom_next = SDL_GetTicks() + ZOOM_REPEAT_DELAY_MS;
 					}
 					else if (g_state == TOC) g_state = TOCInput( rtd, button, &flags );
-					else if (g_state == HELP) g_state = HelpInput( button, &flags );
+					else if (g_state == HELP) g_state = HelpInput( rtd, button, &flags );
 					else if (g_state == NORMAL)
 					{
 						g_state = NormalInput( rtd, button, &flags, 1 );

@@ -1033,7 +1033,7 @@ static int ui_estimate_glyph_width(int rune, int font_size)
 		|| (rune >= 0xFF00 && rune <= 0xFF60)
 		|| (rune >= 0x1F300 && rune <= 0x1FAFF))
 		return font_size;
-	if (rune == ' ' || rune == '\t')
+	if (rune == ' ' || rune == '\t' || rune == 0x00A0)
 		return (font_size + 2) / 3;
 	if (rune < 128 && strchr("ilI.,'!:;|", rune))
 		return (font_size + 2) / 3;
@@ -1065,6 +1065,7 @@ static int ui_html_append_escaped(ui_html_builder *b, const char *text,
 	while (p < end) {
 		const char *replacement = NULL;
 		switch (*p) {
+		case ' ': replacement = "&#160;"; break;
 		case '&': replacement = "&amp;"; break;
 		case '<': replacement = "&lt;"; break;
 		case '>': replacement = "&gt;"; break;

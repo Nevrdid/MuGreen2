@@ -172,7 +172,7 @@ static const char	*g_help_lines[] = {
 };
 #define HELP_LINE_COUNT	((int)(sizeof( g_help_lines ) / sizeof( g_help_lines[0] )))
 #define HELP_SECTION_COUNT 6
-static bool g_help_section_open[HELP_SECTION_COUNT] = { true, true, true, true, true, true };
+static bool g_help_section_open[HELP_SECTION_COUNT] = { false, false, false, false, false, false };
 static int g_help_selected = 0;
 
 static int HelpSectionForLine(int line)
@@ -752,7 +752,8 @@ static void	BuildTOC( ErmReader_RTD *rtd )
 			break;
 		node->title = strdup( items[i].title ? items[i].title : "" );
 		node->page = items[i].page;
-		node->open = items[i].is_open ? true : false;
+		/* Start with a compact tree; SyncTOCToPage() opens the active path. */
+		node->open = false;
 		
 		parent = (level > 0 && last[level - 1]) ? last[level - 1] : g_toc;
 		arr = realloc( parent->children, (parent->n_children + 1) * sizeof( *arr ) );
@@ -973,17 +974,20 @@ static void RenderTOCContent(SDL_Surface *display)
 		else er = eg = eb = 0xB8;
 
 		indent = x0 + g_toc_entries[i].depth * 21;
-		if (n->n_children > 0)
-			DrawUtf8(display, indent + 2, y, 22, line_h,
-				n->open ? "-" : "+",
-				i == g_toc_sel ? 0xFF : 0xB8,
-				i == g_toc_sel ? 0xFF : 0xB8,
-				i == g_toc_sel ? 0x00 : 0xB8);
-
-		text_w = origin_x + content_w - indent - 28;
+		text_w = origin_x + content_w - indent - 10;
 		if (text_w < 8) text_w = 8;
-		DrawUtf8(display, indent + 30, y, text_w, line_h,
-			n->title ? n->title : "", er, eg, eb);
+		{
+			/* Keep the tree marker and title in one MuPDF text run. Separate
+			 * block items with the same y coordinate were laid out as separate
+			 * rows by MuPDF's HTML flow engine on the device. Four spaces keep
+			 * the title at the same visual x position as the former marker. */
+			char row[1024];
+			snprintf(row, sizeof(row), "%s    %s",
+				n->n_children > 0 ? (n->open ? "-" : "+") : "",
+				n->title ? n->title : "");
+			DrawUtf8(display, indent + 2, y, text_w, line_h,
+				row, er, eg, eb);
+		}
 	}
 }
 

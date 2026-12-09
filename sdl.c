@@ -249,7 +249,7 @@ static void DrawUtf8Bitmap(SDL_Surface *display, int x, int y, int max_w,
  * leading top-left corner, allowing either page to move across the viewport. */
 
 static RState	OpenHelpPanel( unsigned short *flags );
-static void	RenderHelp( SDL_Surface *display );
+static void	RenderHelp( SDL_Surface *display, ErmReader_RTD *rtd );
 static void RenderHelpContent(SDL_Surface *display, ErmReader_RTD *rtd);
 
 static void RenderHelp(SDL_Surface *display, ErmReader_RTD *rtd)
@@ -2855,7 +2855,7 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 							g_select_chord_used = true;
 							if (g_state == NORMAL) SelectChord( rtd, button, &flags );
 							else if (g_state == TOC) g_state = TOCInput( rtd, button, &flags );
-							else if (g_state == HELP) g_state = HelpInput( button, &flags );
+							else if (g_state == HELP) g_state = HelpInput( rtd, button, &flags );
 						}
 						else if (g_state == TOC) g_state = TOCInput( rtd, button, &flags );
 						else if (g_state == HELP) g_state = HelpInput( button, &flags );

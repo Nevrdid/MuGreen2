@@ -838,7 +838,7 @@ static void StopHeldZoom(void)
 	g_zoom_button = -1;
 	g_zoom_repeated = false;
 	g_zoom_next = 0;
-	g_x_held = g_y_held = false;
+	StopHeldZoom();
 }
 
 static int IsDpadButton(Uint8 button)
@@ -2462,7 +2462,7 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 					}
 					if (button == SDL_CONTROLLER_BUTTON_GUIDE)
 					{
-						g_x_held = g_y_held = false;
+						StopHeldZoom();
 						if (g_state != NORMAL || g_toc_active || g_help_active)
 						{ ListNavStop(); g_state = NORMAL; g_toc_active = g_help_active = false; flags |= FLAG_RENDER; }
 						else CloseCurrentFile( rtd, &flags );

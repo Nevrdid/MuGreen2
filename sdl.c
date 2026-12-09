@@ -2217,10 +2217,10 @@ static void RenderHelpContent(SDL_Surface *display)
 	line_h = 18;
 	visual_line_h = (line_h * 4 + 2) / 3;
 	if (visual_line_h < line_h) visual_line_h = line_h;
-	DrawUtf8(display, x0, y0, panel_extent - 16, line_h, 14,
+	DrawUtf8(display, x0, y0, panel_extent - 16, line_h,
 		"Controls  (B / Select: close)", 0xFF, 0xFF, 0xCC);
 	y0 = 28;
-	DrawUtf8(display, x0, y0, panel_extent - 16, line_h, 14,
+	DrawUtf8(display, x0, y0, panel_extent - 16, line_h,
 		"D-pad scroll", 0x80, 0x80, 0x90);
 	y0 = 48;
 	visible = (display->h - y0 - 8) / visual_line_h;
@@ -2246,13 +2246,13 @@ static void RenderHelpContent(SDL_Surface *display)
 			|| !strcmp(line, "Optional / unbound (NULL)")
 			|| !strcmp(line, "About ermReader"))
 			r = 0xFF, g = 0xFF, b = 0xCC;
-		DrawUtf8(display, x0, y, panel_extent - 16, line_h, 14,
+		DrawUtf8(display, x0, y, panel_extent - 16, line_h,
 			line, r, g, b);
 	}
 	
 	if (max_scroll > 0 && g_help_scroll < max_scroll)
 		DrawUtf8(display, display->w / 2 - 50, display->h - 24, 42,
-			line_h, 14, "more", 0x80, 0x80, 0x90);
+			line_h, "more", 0x80, 0x80, 0x90);
 }
 
 static RState HelpInput(Uint8 button, unsigned short *flags)

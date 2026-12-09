@@ -2565,11 +2565,11 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 						if (down && !*held && !g_select_button_held && g_state == NORMAL && ErmReader_IsDocValid( rtd ))
 						{
 							int delta = left ? -10 : 10;
-						if (!rtd->face_buttons_rotate && (rtd->doc->rotation & 3) >= 2)
-							 delta = -delta;
-						if (rtd->right_to_left)
-							 delta = -delta;
-						SkipPages(rtd->doc, rtd, delta, &flags);
+							if (!rtd->face_buttons_rotate && (rtd->doc->rotation & 3) >= 2)
+								delta = -delta;
+							if (rtd->right_to_left)
+								delta = -delta;
+							SkipPages(rtd->doc, rtd, delta, &flags);
 						}
 						*held = down;
 					}

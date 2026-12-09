@@ -39,7 +39,7 @@ A code review or commit is not a build/device test. Record failures only while t
 
 - [ ] Verify X/Y short-press zoom, hold-repeat timing, and release behaviour; pressing Select cancels pending zoom without a delayed repeat.
 - [ ] While X/Y is held, open the TOC or Help; verify pending zoom is cancelled and does not resume when the overlay closes.
-- [ ] Verify L1/R1 remain previous/next in reading order at 0°, 90°, 180°, and 270°, with control rotation both disabled and enabled; repeat in RTL mode.
+- [ ] Verify L1/R1 are previous/next at 0° and 90°, next/previous at 180° and 270°, independent of face-button rotation; verify RTL reverses each mapping.
 
 - [ ] Verify D-pad scrolling/navigation and Select+D-pad chords follow reader orientation at all four rotations with face-button rotation both disabled and enabled.
 - [ ] Verify ABXY and Select+ABXY bindings stay physical with face-button rotation disabled and rotate with it enabled.
@@ -52,7 +52,7 @@ A code review or commit is not a build/device test. Record failures only while t
 
 - [ ] Build the current TOC changes.
 - [ ] With a PDF containing an outline, test D-pad selection, expand/collapse, and hold-repeat at 0°, 90°, 180°, and 270° with the default control rotation disabled; D-pad directions must still follow reader orientation.
-- [ ] Repeat TOC navigation at all four rotations with `-face-button-rotation`; D-pad behaviour should be unchanged and only face-button bindings should rotate.
+- [ ] Repeat TOC navigation at all four rotations with `-face-button-rotation`; D-pad behaviour must be identical with the option enabled or disabled.
 - [ ] Test TOC open/close, selection, expand/collapse, and other state transitions across rotations.
 
 ## Phase 4 — Rendering and performance

@@ -633,8 +633,20 @@ static void FlushUIText(SDL_Surface *display, db_doc *doc)
 			if (result == 0 && rgba) {
 				source = SDL_CreateRGBSurfaceWithFormatFrom(rgba, text_width, display->h,
 					32, stride, SDL_PIXELFORMAT_RGBA32);
-				/* Keep MuPDF's RGBA bytes intact. Converting the surface here
-				 * can discard or alter its per-pixel alpha on some SDL backends. */
+				/* Temporary SDL-side diagnostics to compare the byte layout
+				 * and blend configuration with MuPDF's UIRGBA report. */
+				if (source) {
+					SDL_BlendMode blend = SDL_BLENDMODE_NONE;
+					SDL_GetSurfaceBlendMode(source, &blend);
+					fprintf(stderr, "UISDL: fmt=%s bpp=%d masks=%08x,%08x,%08x,%08x "
+						"blend=%d first=%02x,%02x,%02x,%02x\\n",
+						SDL_GetPixelFormatName(source->format->format),
+						source->format->BytesPerPixel, source->format->Rmask,
+						source->format->Gmask, source->format->Bmask,
+						source->format->Amask, (int)blend,
+						rgba[0], rgba[1], rgba[2], rgba[3]);
+				}
+				/* Keep MuPDF's RGBA bytes intact. */
 				if (!source) result = -1;
 				else if (SDL_SetSurfaceBlendMode(source, SDL_BLENDMODE_BLEND) != 0)
 					result = -1;

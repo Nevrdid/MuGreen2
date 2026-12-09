@@ -1207,10 +1207,19 @@ int db_render_ui_text(db_doc *d, int width, int height,
 		 * returns transparent pixels outside glyphs or an opaque canvas. */
 		{
 			unsigned long zero_alpha = 0, partial_alpha = 0, full_alpha = 0;
+			unsigned long black_rgb = 0, nonblack_rgb = 0;
 			unsigned int min_alpha = 255, max_alpha = 0;
-			size_t pixels = (size_t)width * (size_t)height, k;
+			unsigned int min_rgb = 255, max_rgb = 0;
+			size_t pixels = (size_t)width * (size_t)height, k, first_color = pixels;
 			for (k = 0; k < pixels; k++) {
+				unsigned int r = out[k * 4u], g = out[k * 4u + 1u], b = out[k * 4u + 2u];
 				unsigned int a = out[k * 4u + 3u];
+				unsigned int peak = r > g ? r : g;
+				if (b > peak) peak = b;
+				if (peak == 0) black_rgb++;
+				else { nonblack_rgb++; if (first_color == pixels) first_color = k; }
+				if (peak < min_rgb) min_rgb = peak;
+				if (peak > max_rgb) max_rgb = peak;
 				if (a == 0) zero_alpha++;
 				else if (a == 255) full_alpha++;
 				else partial_alpha++;
@@ -1219,14 +1228,23 @@ int db_render_ui_text(db_doc *d, int width, int height,
 			}
 			fprintf(stderr, "UIRGBA: size=%dx%d stride=%d components=%d "
 				"alpha(zero=%lu partial=%lu full=%lu min=%u max=%u) "
-				"p00=%u,%u,%u,%u center=%u,%u,%u,%u\n",
+				"rgb(black=%lu nonblack=%lu peak_min=%u peak_max=%u) "
+				"p00=%u,%u,%u,%u center=%u,%u,%u,%u "
+				"first_color=(%u,%u:%u,%u,%u,%u)\n",
 				width, height, sample_stride, components,
 				zero_alpha, partial_alpha, full_alpha, min_alpha, max_alpha,
+				black_rgb, nonblack_rgb, min_rgb, max_rgb,
 				out[0], out[1], out[2], out[3],
 				out[((size_t)(height / 2) * (size_t)width + (size_t)(width / 2)) * 4u],
 				out[((size_t)(height / 2) * (size_t)width + (size_t)(width / 2)) * 4u + 1u],
 				out[((size_t)(height / 2) * (size_t)width + (size_t)(width / 2)) * 4u + 2u],
-				out[((size_t)(height / 2) * (size_t)width + (size_t)(width / 2)) * 4u + 3u]);
+				out[((size_t)(height / 2) * (size_t)width + (size_t)(width / 2)) * 4u + 3u],
+				(unsigned int)(first_color % (size_t)width),
+				(unsigned int)(first_color / (size_t)width),
+				first_color < pixels ? out[first_color * 4u] : 0,
+				first_color < pixels ? out[first_color * 4u + 1u] : 0,
+				first_color < pixels ? out[first_color * 4u + 2u] : 0,
+				first_color < pixels ? out[first_color * 4u + 3u] : 0);
 		}
 
 	}

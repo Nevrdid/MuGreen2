@@ -608,6 +608,70 @@ static void	RebuildTOCFlat( void )
 	return;
 }
 
+/* Select the deepest outline entry whose destination is not after the
+ * current page. Later entries win when several destinations share a page. */
+static void	FindTOCForPage( TOCNode *node, int page, TOCNode **best,
+	int *best_page, int *best_depth, int depth )
+{
+	int i;
+
+	for (i = 0; i < node->n_children; i++)
+	{
+		TOCNode *child = node->children[i];
+
+		if (child->page >= 0 && child->page <= page
+			&& (child->page > *best_page
+				|| (child->page == *best_page && depth >= *best_depth)))
+		{
+			*best = child;
+			*best_page = child->page;
+			*best_depth = depth;
+		}
+		FindTOCForPage(child, page, best, best_page, best_depth, depth + 1);
+	}
+}
+
+static int	OpenTOCPath( TOCNode *node, TOCNode *target )
+{
+	int i;
+
+	if (node == target)
+		return 1;
+	for (i = 0; i < node->n_children; i++)
+	{
+		if (OpenTOCPath(node->children[i], target))
+		{
+			node->open = true;
+			return 1;
+		}
+	}
+	return 0;
+}
+
+static void	SyncTOCToPage( int page )
+{
+	TOCNode *best = NULL;
+	int best_page = -1, best_depth = -1, i;
+
+	if (!g_toc || page < 0)
+		return;
+
+	FindTOCForPage(g_toc, page, &best, &best_page, &best_depth, 0);
+	if (!best)
+		return;
+
+	OpenTOCPath(g_toc, best);
+	RebuildTOCFlat();
+	for (i = 0; i < g_toc_count; i++)
+	{
+		if (g_toc_entries[i].node == best)
+		{
+			g_toc_sel = i;
+			return;
+		}
+	}
+}
+
 static void RenderTOCContent(SDL_Surface *display)
 {
 	SDL_Rect panel, hl;
@@ -1598,6 +1662,7 @@ static int LayoutDocumentForViewport(ErmReader_RTD *rtd, SDL_Surface *display)
 		if (g_toc) {
 			bool was = g_toc_active;
 			BuildTOC(rtd);
+			SyncTOCToPage(doc->page_cur);
 			g_toc_active = was;
 		}
 	}
@@ -1951,6 +2016,7 @@ static RState	OpenTOCPanel( ErmReader_RTD *rtd, unsigned short *flags )
 	
 	g_help_active = false;
 	EnsureTOC( rtd );
+	SyncTOCToPage( rtd->doc->page_cur );
 	g_toc_active = true;
 	*flags |= FLAG_RENDER;
 	return TOC;

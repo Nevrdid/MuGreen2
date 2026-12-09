@@ -1233,17 +1233,36 @@ static RState TOCInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags)
 			dir = TOCHierarchyDirection(button);
 			if (dir && g_toc_count > 0)
 			{
+				int changed = 0;
 				n = g_toc_entries[g_toc_sel].node;
 				if (dir > 0 && n->n_children > 0 && !n->open)
-				{ n->open = true; RebuildTOCFlat(); }
+				{
+					n->open = true;
+					RebuildTOCFlat();
+					changed = 1;
+				}
 				else if (dir < 0)
 				{
 					if (n->n_children > 0 && n->open)
-					{ n->open = false; RebuildTOCFlat(); }
+					{
+						n->open = false;
+						RebuildTOCFlat();
+						changed = 1;
+					}
 					else
-					{ int idx = FindParentIndex(n); if (idx >= 0) g_toc_sel = idx; }
+					{
+						int idx = FindParentIndex(n);
+						if (idx >= 0 && idx != g_toc_sel)
+						{
+							g_toc_sel = idx;
+							changed = 1;
+						}
+					}
 				}
-				*flags |= FLAG_RENDER;
+				/* A leaf or an already-open node has no hierarchy action.
+				 * Avoid needlessly re-running the cached text composition. */
+				if (changed)
+					*flags |= FLAG_RENDER;
 			}
 			break;
 	}

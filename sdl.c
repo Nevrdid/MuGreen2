@@ -636,22 +636,29 @@ static void FlushUIText(SDL_Surface *display, db_doc *doc)
 		} else if (doc) {
 			result = db_render_ui_text(doc, text_width, display->h, items, count, &rgba, &stride);
 			if (result == 0 && rgba) {
-				source = SDL_CreateRGBSurfaceWithFormatFrom(rgba, text_width, display->h,
-					32, stride, SDL_PIXELFORMAT_RGBA32);
-				/* Keep MuPDF's RGBA bytes intact. */
+				source = SDL_CreateRGBSurfaceWithFormat(0, text_width, display->h,
+					32, SDL_PIXELFORMAT_RGBA32);
+				/* The cache must own its pixels. Wrapping MuPDF's buffer here
+				 * left the cached SDL surface pointing at memory freed below. */
 				if (!source) result = -1;
-				else if (SDL_SetSurfaceBlendMode(source, SDL_BLENDMODE_BLEND) != 0)
-					result = -1;
-				else if (SDL_BlitSurface(source, NULL, display, NULL) != 0)
-					result = -1;
-				else if ((size_t)text_width * (size_t)display->h * 4u <= 4u * 1024u * 1024u) {
-					SDL_FreeSurface(g_cached_ui_surface);
-					g_cached_ui_surface = source;
-					source = NULL;
-					g_cached_ui_width = text_width;
-					g_cached_ui_height = display->h;
-					g_cached_ui_count = count;
-					g_cached_ui_hash = hash;
+				else {
+					int y;
+					for (y = 0; y < display->h; y++)
+						memcpy((Uint8 *)source->pixels + y * source->pitch,
+							rgba + y * stride, (size_t)text_width * 4u);
+					if (SDL_SetSurfaceBlendMode(source, SDL_BLENDMODE_BLEND) != 0)
+						result = -1;
+					else if (SDL_BlitSurface(source, NULL, display, NULL) != 0)
+						result = -1;
+					else if ((size_t)text_width * (size_t)display->h * 4u <= 4u * 1024u * 1024u) {
+						SDL_FreeSurface(g_cached_ui_surface);
+						g_cached_ui_surface = source;
+						source = NULL;
+						g_cached_ui_width = text_width;
+						g_cached_ui_height = display->h;
+						g_cached_ui_count = count;
+						g_cached_ui_hash = hash;
+					}
 				}
 			}
 		}
@@ -2260,7 +2267,7 @@ static RState	OpenHelpPanel( unsigned short *flags )
 static void RenderHelpContent(SDL_Surface *display)
 {
 	SDL_Rect panel, highlight;
-	int x0 = 8, y0 = 80, line_h = 27, visual_line_h = 36;
+	int x0, y0 = 80, line_h = 27, visual_line_h = 36;
 	int visible, i, max_scroll, panel_extent, count;
 	if (!g_help_active)
 		return;
@@ -2270,13 +2277,13 @@ static void RenderHelpContent(SDL_Surface *display)
 		panel_extent = display->w < 200 ? display->w : 200;
 	panel.x = display->w - panel_extent; panel.y = 0;
 	panel.w = panel_extent; panel.h = display->h;
-	x0 = panel.x + 8;
+	x0 = panel.x + 4;
 	SDL_FillRect(display, &panel,
 		SDL_MapRGBA(display->format, 0x30, 0x30, 0x30, 0xFF));
 
-	DrawUtf8(display, x0, 8, panel_extent - 16, line_h,
+	DrawUtf8(display, x0, 8, panel_extent - 8, line_h,
 		"Controls  (B / Start: close)", 0xFF, 0xFF, 0xCC);
-	DrawUtf8(display, x0, 44, panel_extent - 16, line_h,
+	DrawUtf8(display, x0, 44, panel_extent - 8, line_h,
 		"Up/Down: select   Left/Right: fold", 0x80, 0x80, 0x90);
 
 	visible = (display->h - y0 - 8) / visual_line_h;
@@ -2319,7 +2326,7 @@ static void RenderHelpContent(SDL_Surface *display)
 				SDL_MapRGBA(display->format, 0x2E, 0x2E, 0x5E, 0xFF));
 			r = 0xFF; g = 0xFF; b = 0x00;
 		}
-		DrawUtf8(display, x0, y, panel_extent - 16, line_h,
+		DrawUtf8(display, x0, y, panel_extent - 8, line_h,
 			display_line, r, g, b);
 	}
 	if (max_scroll > 0 && g_help_scroll < max_scroll)

@@ -942,6 +942,9 @@ static void	ListNavStart( Uint8 button )
 	g_list_nav_next = SDL_GetTicks() + LIST_NAV_DELAY_MS;
 }
 
+static int ZoomLogicalPDFPage(ErmReader_RTD *rtd, SDL_Surface *display, double factor);
+static int ZoomLogicalPDFSpread(ErmReader_RTD *rtd, SDL_Surface *display, double factor);
+
 static int ApplyHeldZoom(ErmReader_RTD *rtd, SDL_Surface *display, Uint8 button)
 {
 	if (!ErmReader_IsDocValid(rtd))

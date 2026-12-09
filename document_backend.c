@@ -1137,7 +1137,7 @@ int db_render_ui_text(db_doc *d, int width, int height,
 		for (i = 0; i < count; i++) {
 			const db_text_item *item = &items[i];
 			/* The HTML page is laid out at 0.75 points per output pixel,
-			 * then rendered at 4/3. Scale horizontal positions and widths into
+			 * then rendered at 4/3. Scale horizontal and vertical positions and widths into
 			 * that CSS coordinate space just as the page dimensions are scaled. */
 			int x = (item->x * 3 + 2) / 4;
 			int y = (item->y * 3 + 2) / 4;
@@ -1150,8 +1150,8 @@ int db_render_ui_text(db_doc *d, int width, int height,
 				continue;
 			if (item->x >= width || y >= (height * 3 + 2) / 4)
 				continue;
-			if (max_width > width - item->x)
-				max_width = (width - item->x) * 3 / 4;
+			if (max_width > width - x)
+				max_width = width - x;
 			if (max_width <= 0)
 				continue;
 			/* MuPDF's CSS subset supports block flow and margins, not absolute

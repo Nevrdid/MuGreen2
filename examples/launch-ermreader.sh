@@ -9,4 +9,4 @@ fi
 
 # Set ERMREADER_DISPLAY_ROTATION to 180 for an upside-down panel.
 display_rotation="${ERMREADER_DISPLAY_ROTATION:-0}"
-exec "${ERMREADER_BIN:-ermreader}" "-display-rotation=$display_rotation" "$1"
+exec "${ERMREADER_BIN:-ermReader}" "-display-rotation=$display_rotation" "$1"

@@ -34,7 +34,7 @@
 
 const char	*help_text =
 "Usage:\n"
-"    ermreader [<options>] <document file>\n"
+"    ermReader [<options>] <document file>\n"
 "\n"
 "The following options are available:\n"
 "    -fit=<mode>                 initial fit: none, width, height or page\n"

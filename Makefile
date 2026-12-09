@@ -56,9 +56,9 @@ LDFLAGS := $(ARCHFLAGS) -flto -Wl,--gc-sections -L$(MUPDF)/lib -L$(LIBARCHIVE)/l
 LIBS := -lmupdf -lmupdf-third $(SDL2_LIBS) -larchive -lstdc++ -lm
 OBJS := main.o ermreader.o sdl.o document_backend.o font_catalog.o
 
-all: ermreader
+all: ermReader
 
-ermreader: $(OBJS)
+ermReader: $(OBJS)
 	$(CC) $(SYSROOT_FLAG) $(LDFLAGS) $^ $(LIBS) -o $@
 	$(STRIP_CMD) $@
 
@@ -70,11 +70,11 @@ font_catalog.o: font_catalog.c font_catalog.h
 %.o: %.c ermreader.h document_backend.h
 	$(CC) $(SYSROOT_FLAG) $(CFLAGS) -c $< -o $@
 
-install: ermreader
+install: ermReader
 	install -d "$(DESTDIR)$(PREFIX)/bin"
-	install -m 755 ermreader "$(DESTDIR)$(PREFIX)/bin/ermreader"
+	install -m 755 ermReader "$(DESTDIR)$(PREFIX)/bin/ermReader"
 
 clean:
-	rm -f ermreader $(OBJS)
+	rm -f ermReader $(OBJS)
 
 .PHONY: all install clean

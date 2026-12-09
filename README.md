@@ -62,7 +62,7 @@ Set the variable in the environment **before launching ermReader**, because SDL 
 For example, to load a mapping database from a file:
 
 ```sh
-SDL_GAMECONTROLLERCONFIG_FILE=/path/to/gamecontrollerdb.txt ./ermreader /path/to/document.pdf
+SDL_GAMECONTROLLERCONFIG_FILE=/path/to/gamecontrollerdb.txt ./ermReader /path/to/document.pdf
 ```
 
 A mapping entry follows SDL's GameController database format: controller GUID, controller name, then comma-separated logical button/axis bindings (for example, `a:b0` or `leftx:a0`). Use a mapping generated for the exact controller and connection mode; GUIDs and physical input indices can differ between USB and Bluetooth modes. The SDL mapping database and SDL's `controllermap` utility are useful references when creating entries.
@@ -85,7 +85,7 @@ ermReader is a focused adaptation of Florian Tobias Schandinat's [Green](https:/
 ### What this means in practice
 
 - MuPDF replaces libpoppler as the PDF parsing and rendering engine.
-- The reader is deliberately single-document: launch `ermreader` again for another document rather than switching between several open documents. PDF, EPUB, TXT, CBZ, and CBR documents are supported. EPUB and TXT files use MuPDF's reflowable HTML layout; CBZ and CBR archives expose their images as ordinary fixed-layout pages. CBR uses MuPDF's comic-book handler with libarchive as its RAR archive reader. All five formats use the reader's existing page navigation, rotation, night mode, and dual-page presentation.
+- The reader is deliberately single-document: launch `ermReader` again for another document rather than switching between several open documents. PDF, EPUB, TXT, CBZ, and CBR documents are supported. EPUB and TXT files use MuPDF's reflowable HTML layout; CBZ and CBR archives expose their images as ordinary fixed-layout pages. CBR uses MuPDF's comic-book handler with libarchive as its RAR archive reader. All five formats use the reader's existing page navigation, rotation, night mode, and dual-page presentation.
 - Input is handled through SDL2's GameController API. ermReader currently uses a controller-first interface; keyboard navigation is not implemented.
 - The document outline is exposed as an on-screen, navigable table of contents when the document provides one.
 - The view can be rotated, shown in dual-page mode, and switched to night mode. In dual-page mode, both pages form one continuous spread for scrolling and zooming; zoom is anchored at the current viewport centre. Horizontal stacking is the default and remains horizontal from the user's viewing orientation at all reader rotations; hold Select and press D-pad Up to toggle vertical stacking. Select+B remains the night-mode shortcut. Per-document position and view settings are restored on a later launch.
@@ -97,13 +97,13 @@ The original Green-derived files retain Florian Tobias Schandinat's copyright an
 
 The build scripts support `ARCH=aarch64`, `ARCH=armhf`, and `ARCH=native`. The bundled MuPDF build enables CBZ, CBR, HTML (including its TXT handler), and EPUB support. Plain-text files are converted by MuPDF into reflowable HTML and use the same pagination and font layout as EPUB. CBZ uses MuPDF's built-in comic-book handler; CBR uses the same handler with libarchive. Libarchive is built as a static library for the selected target and linked into ermReader, so CBR support adds no separate runtime library dependency. MuPDF's HTML layout defaults are Charis SIL for `serif`, Helvetica for `sans-serif`, and Courier for `monospace`. Charis SIL is the bundled SIL International typeface; Helvetica and Courier are Base-14 compatibility names backed by the corresponding URW Nimbus Sans and Nimbus Mono PS faces. EPUB-embedded fonts remain available when no reading-font override is selected. Use `-font=<name>` to select a built-in alias (`serif`, `sans-serif`, `monospace`), its family name (`Charis SIL`, `Helvetica`, `Courier`), a discovered external family name, or a TTF/OTF file path. External families are discovered from font metadata in the font library. The selected family is applied to EPUB and TXT text while MuPDF retains its glyph fallback handling.
 
-List all available built-in and discovered fonts with `ermreader -list-fonts`. For example:
+List all available built-in and discovered fonts with `ermReader -list-fonts`. For example:
 
 ```sh
-./ermreader -font=serif /path/to/book.epub
-./ermreader -font=sans-serif /path/to/book.txt
-./ermreader -font="Atkinson Hyperlegible" /path/to/book.epub
-./ermreader -font=/mnt/SDCARD/Fonts/AtkinsonHyperlegible-Regular.ttf /path/to/book.epub
+./ermReader -font=serif /path/to/book.epub
+./ermReader -font=sans-serif /path/to/book.txt
+./ermReader -font="Atkinson Hyperlegible" /path/to/book.epub
+./ermReader -font=/mnt/SDCARD/Fonts/AtkinsonHyperlegible-Regular.ttf /path/to/book.epub
 ```
 
 `ERMREADER_USER_CSS` remains available for additional HTML/EPUB styling and custom `@font-face` rules. Its stylesheet is loaded once when the MuPDF context is initialized. Install the matching compiler and, for cross-builds, a target sysroot containing the platform development files required by SDL2. AArch64/ARMHF builds require libdrm, libgbm, EGL and GLES2 headers and libraries for KMSDRM/OpenGL ES 2. If `SYSROOT` is not supplied, the build scripts ask the selected compiler for its sysroot with `-print-sysroot`; a compiler with no separate sysroot is supported.
@@ -155,7 +155,7 @@ List all available built-in and discovered fonts with `ermreader -list-fonts`. F
 6. Run it with one document:
 
    ```sh
-   ./ermreader /path/to/book.cbr
+   ./ermReader /path/to/book.cbr
    ```
 
 The build embeds `git describe --tags --always --dirty` in the executable. When building from a source archive without Git metadata, the version is reported as `unknown`; override it with `make VERSION=...`.
@@ -185,7 +185,7 @@ Exactly one document path is required. PDF, EPUB, TXT, CBZ, and CBR files are su
 
 For EPUB, `-page-count` reports the count from MuPDF's initial 595×842-point layout. The in-reader count can differ because reflowable pagination depends on the viewport, reader rotation, and dual-page layout.
 
-For example: `ermreader -fullscreen -fit=page -cache=64 manual.pdf`.
+For example: `ermReader -fullscreen -fit=page -cache=64 manual.pdf`.
 
 ### Exit codes
 

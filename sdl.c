@@ -86,9 +86,14 @@ static bool	g_toc_active = false;
 /* Tap Select for help; hold it as the hotkey for reader shortcuts. */
 static bool	g_select_button_held = false;
 static bool	g_select_chord_used = false;
-/* Face-button zoom is applied on release. */
+/* Face-button zoom repeats while held; a short press still zooms once. */
 static bool	g_x_held = false;
 static bool	g_y_held = false;
+static int	g_zoom_button = -1;
+static bool	g_zoom_repeated = false;
+static Uint32	g_zoom_next = 0;
+#define ZOOM_REPEAT_DELAY_MS	300
+#define ZOOM_REPEAT_RATE_MS	100
 /* L2/R2 are optional trigger-axis bindings. */
 static bool	g_l2_held = false;
 static bool	g_r2_held = false;
@@ -807,6 +812,33 @@ static void	ListNavStart( Uint8 button )
 		return;
 	g_list_nav_button = button;
 	g_list_nav_next = SDL_GetTicks() + LIST_NAV_DELAY_MS;
+}
+
+static int ApplyHeldZoom(ErmReader_RTD *rtd, SDL_Surface *display, Uint8 button)
+{
+	if (!ErmReader_IsDocValid(rtd))
+		return 0;
+	if (button == SDL_CONTROLLER_BUTTON_X)
+	{
+		if (rtd->side_by_side && rtd->doc->page_count > 1)
+			return ZoomLogicalPDFSpread(rtd, display, 1.0 / rtd->zoomstep);
+		return ZoomLogicalPDFPage(rtd, display, 1.0 / rtd->zoomstep);
+	}
+	if (button == SDL_CONTROLLER_BUTTON_Y)
+	{
+		if (rtd->side_by_side && rtd->doc->page_count > 1)
+			return ZoomLogicalPDFSpread(rtd, display, rtd->zoomstep);
+		return ZoomLogicalPDFPage(rtd, display, rtd->zoomstep);
+	}
+	return 0;
+}
+
+static void StopHeldZoom(void)
+{
+	g_zoom_button = -1;
+	g_zoom_repeated = false;
+	g_zoom_next = 0;
+	g_x_held = g_y_held = false;
 }
 
 static int IsDpadButton(Uint8 button)
@@ -2290,6 +2322,14 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 				ErmReader_SaveDocumentState( rtd->doc );
 			state_dirty = false;
 		}
+		if (g_zoom_button >= 0 && !g_select_button_held
+			&& g_state == NORMAL && SDL_TICKS_PASSED(SDL_GetTicks(), g_zoom_next))
+		{
+			if (ApplyHeldZoom(rtd, display, (Uint8)g_zoom_button))
+				flags |= FLAG_RENDER;
+			g_zoom_repeated = true;
+			g_zoom_next = SDL_GetTicks() + ZOOM_REPEAT_RATE_MS;
+		}
 		if (g_list_nav_dir && SDL_TICKS_PASSED(SDL_GetTicks(), g_list_nav_next))
 		{
 			if (g_state == NORMAL)
@@ -2362,6 +2402,11 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 			int timeout = -1;
 			if (g_list_nav_dir)
 				timeout = SDL_TICKS_PASSED(now, g_list_nav_next) ? 0 : (int)(g_list_nav_next - now);
+			if (g_zoom_button >= 0 && !g_select_button_held)
+			{
+				int remaining = SDL_TICKS_PASSED(now, g_zoom_next) ? 0 : (int)(g_zoom_next - now);
+				if (timeout < 0 || remaining < timeout) timeout = remaining;
+			}
 			if (state_dirty)
 			{
 				int remaining = SDL_TICKS_PASSED(now, state_save_at) ? 0 : (int)(state_save_at - now);
@@ -2401,6 +2446,7 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 					if (button == SDL_CONTROLLER_BUTTON_BACK)
 					{
 						ListNavStop();
+						StopHeldZoom();
 						g_select_button_held = true; g_select_chord_used = false;
 						break;
 					}
@@ -2445,8 +2491,15 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 						else if (g_state == HELP) g_state = HelpInput( button, &flags );
 						break;
 					}
-					if (button == SDL_CONTROLLER_BUTTON_X && g_state == NORMAL) g_y_held = true;
-					else if (button == SDL_CONTROLLER_BUTTON_Y && g_state == NORMAL) g_x_held = true;
+					if ((button == SDL_CONTROLLER_BUTTON_X || button == SDL_CONTROLLER_BUTTON_Y)
+						&& g_state == NORMAL)
+					{
+						g_zoom_button = button;
+						g_zoom_repeated = false;
+						g_zoom_next = SDL_GetTicks() + ZOOM_REPEAT_DELAY_MS;
+						if (button == SDL_CONTROLLER_BUTTON_X) g_y_held = true;
+						else g_x_held = true;
+					}
 					else if (g_state == TOC) g_state = TOCInput( rtd, button, &flags );
 					else if (g_state == HELP) g_state = HelpInput( button, &flags );
 					else if (g_state == NORMAL)
@@ -2471,27 +2524,13 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 					}
 					else if (button == g_list_nav_button)
 						ListNavStop();
-					else if (button == SDL_CONTROLLER_BUTTON_X && g_y_held)
+					else if ((button == SDL_CONTROLLER_BUTTON_X || button == SDL_CONTROLLER_BUTTON_Y)
+						&& button == g_zoom_button)
 					{
-						if (g_state == NORMAL && ErmReader_IsDocValid( rtd ))
-						{
-							ErmReader_Document *doc = rtd->doc;
-							if (rtd->side_by_side && doc->page_count > 1) {
-								if (ZoomLogicalPDFSpread(rtd, display, 1.0 / rtd->zoomstep)) flags |= FLAG_RENDER;
-							} else if (ZoomLogicalPDFPage(rtd, display, 1.0 / rtd->zoomstep)) flags |= FLAG_RENDER;
-						}
-						g_y_held = false;
-					}
-					else if (button == SDL_CONTROLLER_BUTTON_Y && g_x_held)
-					{
-						if (g_state == NORMAL && ErmReader_IsDocValid( rtd ))
-						{
-							ErmReader_Document *doc = rtd->doc;
-							if (rtd->side_by_side && doc->page_count > 1) {
-								if (ZoomLogicalPDFSpread(rtd, display, rtd->zoomstep)) flags |= FLAG_RENDER;
-							} else if (ZoomLogicalPDFPage(rtd, display, rtd->zoomstep)) flags |= FLAG_RENDER;
-						}
-						g_x_held = false;
+						if (!g_zoom_repeated && g_state == NORMAL
+							&& ApplyHeldZoom(rtd, display, button))
+							flags |= FLAG_RENDER;
+						StopHeldZoom();
 					}
 					break;
 				}

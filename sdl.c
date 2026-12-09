@@ -2048,7 +2048,7 @@ static void RenderLogicalPageIndicator(SDL_Surface *display, ErmReader_RTD *rtd,
 	box.y = 8;
 	QueueUITextWithBackground(display, box.x + 8,
 		(box.y + 2) * 3 / 4, display->w - box.x - 8, 18, 15,
-		label, 0xF0, 0xF0, 0xF0, 8, 8, -1, 24, bg);
+		label, 0xF0, 0xF0, 0xF0, 8, 8, -2, 24, bg);
 }
 
 /* Reflowable formats such as EPUB must be paginated for the current

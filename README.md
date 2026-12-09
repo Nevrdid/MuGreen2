@@ -25,7 +25,7 @@ This is a single-document reader for Linux devices. The build supports AArch64, 
 | Select + Left | Rotate clockwise |
 | Select + Right | Rotate anti-clockwise |
 | X / Y | Zoom in / zoom out |
-| L1 / R1 | Previous / next page |
+| L1 / R1 | Previous / next page | (in TOC/Help: narrow / widen that panel by 5%, bounded to 20–100%)
 | L2 / R2 | Jump -10 / +10 pages (optional) |
 | Start | Toggle document table of contents |
 | Select | Tap for help; hold as a modifier |
@@ -226,7 +226,7 @@ All dependency build scripts verify pinned SHA-256 checksums before extracting t
 
 ## Saved settings and document state
 
-Global preferences (night mode, right-to-left reading, dual-page mode, spread orientation, cover-page offset, controller face-button layout, and optional face-button rotation) are stored in `<datadir>/settings`. Face-button rotation defaults to off. `-face-button-rotation` (or `-face-button-rotation=true`) enables it; `-face-button-rotation=false` disables it. A bare `-face-button-rotation` means `true`. This setting affects ABXY bindings only: D-pad directions always follow reader orientation, and L1/R1 reverse at 180° and 270° (also reversed for RTL). A supplied value overrides the saved preference for that launch, and the effective value is saved on exit. Per-document reading state is stored in `<datadir>/documents/`.
+Global preferences (night mode, right-to-left reading, dual-page mode, spread orientation, cover-page offset, controller face-button layout, optional face-button rotation, and TOC/Help panel widths) are stored in `<datadir>/settings`. TOC and Help panel widths default to 60%; while either panel is open, L1 narrows it and R1 widens it in 5-percentage-point steps, bounded to 20–100%. Each panel width is saved immediately and independently. Face-button rotation defaults to off. `-face-button-rotation` (or `-face-button-rotation=true`) enables it; `-face-button-rotation=false` disables it. A bare `-face-button-rotation` means `true`. This setting affects ABXY bindings only: D-pad directions always follow reader orientation, and L1/R1 reverse at 180° and 270° (also reversed for RTL). A supplied value overrides the saved preference for that launch, and the effective value is saved on exit. Per-document reading state is stored in `<datadir>/documents/`.
 
 Set `ERMREADER_FONT_DIR` to choose an external font library without a command-line option. `-font-dir=<directory>` takes precedence over that environment variable.
 

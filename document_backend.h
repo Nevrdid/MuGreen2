@@ -26,7 +26,6 @@ typedef enum {
 } db_open_result;
 const char *db_backend_name(void);
 typedef enum { DB_FMT_XRGB8888 = 0 } db_format;
-typedef struct { float x0, y0, x1, y1; } db_rect;
 typedef struct {
 	char *title;
 	int page, level, is_open, has_children;
@@ -58,7 +57,19 @@ int db_render(db_doc *d, int page, float scale, int night,
  * The file is written atomically. Returns one of the DB_EXPORT_* codes; on
  * failure db_error_message() describes the problem. */
 int db_export_image(db_doc *d, int page, int max_w, int max_h, const char *path);
-int db_search(db_doc *d, int page, const char *needle, db_rect *out, int max);
 int db_outline_load(db_doc *d, db_outline_item **items);
 void db_outline_free(db_outline_item *items, int count);
+
+/* A batch of UI text to render through MuPDF's HTML layout engine.
+ * Coordinates and dimensions are logical screen pixels. */
+typedef struct {
+	const char *text;
+	int x, y, max_width, line_height, font_size;
+	unsigned char r, g, b;
+} db_text_item;
+
+/* Render a batch of UTF-8 UI labels into a transparent RGBA bitmap.
+ * The caller owns *rgba and releases it with free(). */
+int db_render_ui_text(db_doc *d, int width, int height,
+	const db_text_item *items, int count, unsigned char **rgba, int *stride);
 #endif

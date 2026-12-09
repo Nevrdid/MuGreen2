@@ -74,7 +74,7 @@ This file describes work that is still ahead. Completed features and implementat
 ### Reading tools and presentation
 
 - Improve night mode so photographs are not simply colour-inverted; investigate luminance-preserving alternatives and optional brightness, contrast, or sepia controls. Check the available MuPDF 1.24 APIs before committing to a backend-specific implementation.
-- Prioritise Unicode text rendering before the other Phase 5 reading-tool work so non-ASCII TOC entries and labels display correctly. The current bitmap font is ASCII-oriented and substitutes unsupported characters; accented text is therefore degraded. Options include inexpensive transliteration in the UTF-8 drawing path, embedding a compact `stb_truetype` font, or using SDL_ttf, with binary-size implications considered for handheld targets.
+
 - Add a user-adjustable EPUB font size. The current MuPDF reflow layout uses a fixed 12 pt em; expose a controller-friendly size adjustment and persist the preference. Re-layout should preserve reading progress using the saved proportional position.
 
 ## Phase 6 — Maintenance and code quality

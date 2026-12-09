@@ -45,7 +45,7 @@ const char	*help_text =
 "    -rtl                        start in right-to-left reading order\n"
 "    -ltr                        start in left-to-right reading order\n"
 "    -controller-layout=<mode>   face buttons: xbox (default) or nintendo\n"
-"    -control-rotation[=bool]     rotate controller inputs with the reader (default: false; bare option means true)\n"
+"    -face-button-rotation[=bool]     rotate face-button actions with the reader (default: false; bare option means true)\n"
 "    -fullscreen                 to startup in fullscreen mode\n"
 "    -no-fullscreen              to startup in window mode\n"
 "    -cache=<MB>                 MuPDF store size in MiB (default: 32)\n"
@@ -207,7 +207,7 @@ int	main( int argc, char *argv[] )
 	rtd.spread_vertical = false;
 	rtd.cover_page_offset = false;
 	rtd.xbox_layout = true;
-	rtd.controls_rotate = false;
+	rtd.face_buttons_rotate = false;
 	rtd.night = false;
 	rtd.right_to_left = false;
 	rtd.startup_rotation = 0;
@@ -296,14 +296,14 @@ int	main( int argc, char *argv[] )
 			rtd.right_to_left = true;
 		else if (!strcmp( opt, "ltr" ))
 			rtd.right_to_left = false;
-		else if (!strncmp( opt, "control-rotation", 16 )
-			&& (opt[16] == '\0' || opt[16] == '='))
+		else if (!strncmp( opt, "face-button-rotation", 20 )
+			&& (opt[20] == '\0' || opt[20] == '='))
 		{
-			const char *value = opt[16] == '=' ? opt + 17 : "true";
+			const char *value = opt[20] == '=' ? opt + 21 : "true";
 			if (!strcmp( value, "true" ) || !strcmp( value, "1" ))
-				rtd.controls_rotate = true;
+				rtd.face_buttons_rotate = true;
 			else if (!strcmp( value, "false" ) || !strcmp( value, "0" ))
-				rtd.controls_rotate = false;
+				rtd.face_buttons_rotate = false;
 			else
 				err = -1;
 		}

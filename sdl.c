@@ -2161,7 +2161,9 @@ static void HelpListNavStart(Uint8 button, int dir)
 
 static int HelpMaxScrollForHeight(int height)
 {
-	int line_h = 16, y0 = 48, visible = (height - y0 - 8) / line_h;
+	/* Help text is rendered by MuPDF at 4/3 scale, like the TOC. */
+	int line_h = 18, visual_line_h = (line_h * 4 + 2) / 3;
+	int y0 = 48, visible = (height - y0 - 8) / visual_line_h;
 	if (visible < 1) visible = 1;
 	return HELP_LINE_COUNT > visible ? HELP_LINE_COUNT - visible : 0;
 }
@@ -2192,59 +2194,65 @@ static RState	OpenHelpPanel( unsigned short *flags )
 
 static void RenderHelpContent(SDL_Surface *display)
 {
-	SDL_Rect	panel;
-	int		x0, y0, line_h, visible, i, max_scroll;
-	Uint32		title_col, text_col, dim_col;
+	SDL_Rect panel;
+	int x0, y0, line_h, visual_line_h, visible, i, max_scroll;
+	int panel_extent;
 	
 	if (!g_help_active)
 		return;
 	
+	/* Match the TOC panel's width and opaque charcoal overlay. */
+	panel_extent = display->w * 3 / 5;
+	if (panel_extent < 200)
+		panel_extent = display->w < 200 ? display->w : 200;
 	panel.x = 0;
 	panel.y = 0;
-	panel.w = display->w;
+	panel.w = panel_extent;
 	panel.h = display->h;
-	SDL_FillRect( display, &panel, SDL_MapRGB( display->format, 0x10, 0x10, 0x18 ) );
+	SDL_FillRect(display, &panel,
+		SDL_MapRGBA(display->format, 0x30, 0x30, 0x30, 0xFF));
 	
-	title_col = SDL_MapRGB( display->format, 0xFF, 0xFF, 0xCC );
-	text_col = SDL_MapRGB( display->format, 0xD0, 0xD0, 0xD0 );
-	dim_col = SDL_MapRGB( display->format, 0x80, 0x80, 0x90 );
-	
-	x0 = 10;
+	x0 = 8;
 	y0 = 8;
-	DrawString( display, x0, y0, "Controls  (B / Select: close)", title_col );
+	line_h = 18;
+	visual_line_h = (line_h * 4 + 2) / 3;
+	if (visual_line_h < line_h) visual_line_h = line_h;
+	DrawUtf8(display, x0, y0, panel_extent - 16, line_h, 14,
+		"Controls  (B / Select: close)", 0xFF, 0xFF, 0xCC);
 	y0 = 28;
-	DrawString( display, x0, y0, "D-pad scroll", dim_col );
+	DrawUtf8(display, x0, y0, panel_extent - 16, line_h, 14,
+		"D-pad scroll", 0x80, 0x80, 0x90);
 	y0 = 48;
-	line_h = 16;
-	visible = (display->h - y0 - 8) / line_h;
+	visible = (display->h - y0 - 8) / visual_line_h;
 	if (visible < 1)
 		return;
 	
-	max_scroll = HelpMaxScroll( display );
+	max_scroll = HelpMaxScroll(display);
 	if (g_help_scroll > max_scroll)
 		g_help_scroll = max_scroll;
 	
 	for (i = 0; i < visible && g_help_scroll + i < HELP_LINE_COUNT; i++)
 	{
-		const char	*line = g_help_lines[g_help_scroll + i];
-		int		y = y0 + i * line_h;
+		const char *line = g_help_lines[g_help_scroll + i];
+		int y = y0 + i * line_h;
+		Uint8 r = 0xD0, g = 0xD0, b = 0xD0;
 		
 		if (!line[0])
 			continue;
-		if (line[0] != ' ' && strchr( line, ' ' ) == NULL)
-			DrawString( display, x0, y, line, title_col );
-		else if (strncmp( line, "In ", 3 ) == 0
-			|| !strncmp( line, "Game controller controls", 24 )
-			|| !strncmp( line, "Reader shortcuts", 16 )
-			|| !strcmp( line, "Optional / unbound (NULL)" )
-			|| !strcmp( line, "About ermReader" ))
-			DrawString( display, x0, y, line, title_col );
-		else
-			DrawString( display, x0, y, line, text_col );
+		if ((line[0] != ' ' && strchr(line, ' ') == NULL)
+			|| strncmp(line, "In ", 3) == 0
+			|| !strncmp(line, "Game controller controls", 24)
+			|| !strncmp(line, "Reader shortcuts", 16)
+			|| !strcmp(line, "Optional / unbound (NULL)")
+			|| !strcmp(line, "About ermReader"))
+			r = 0xFF, g = 0xFF, b = 0xCC;
+		DrawUtf8(display, x0, y, panel_extent - 16, line_h, 14,
+			line, r, g, b);
 	}
 	
 	if (max_scroll > 0 && g_help_scroll < max_scroll)
-		DrawString( display, display->w - 50, display->h - 18, "more", dim_col );
+		DrawUtf8(display, panel_extent - 50, display->h - 24, 42,
+			line_h, 14, "more", 0x80, 0x80, 0x90);
 }
 
 static RState HelpInput(Uint8 button, unsigned short *flags)

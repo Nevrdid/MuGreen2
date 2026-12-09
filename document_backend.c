@@ -3,8 +3,7 @@
  * This backend is part of the combined ermReader application; see LICENSE.
  * ermReader backend/interface additions: Copyright (C) 2026 ermReader contributors.
  */
-/* document_backend.c - see document_backend.h. Tested against the MuPDF 1.2x API; not yet compiled
- * on the target: if a signature differs in your version, the compiler will point at it. */
+/* document_backend.c - see document_backend.h. */
 #define _XOPEN_SOURCE 700
 #include <math.h>
 #include <stdlib.h>
@@ -236,23 +235,54 @@ static void load_user_css(fz_context *ctx)
 		}
         else
         {
-            size_t fi, cap=1024, used=0;
-            int found=0;
-            font_css=malloc(cap);
-            if(font_css) font_css[0]=0;
-            for(fi=0;font_css && fi<ermreader_font_catalog_count();fi++) {
-                const char *family=ermreader_font_catalog_family(fi); char *face_uri; char rule[8192]; int nr;
-                if(strcasecmp(family,g_reading_font)) continue;
-                found=1;
-                face_uri=font_file_uri(ermreader_font_catalog_path(fi)); if(!face_uri) continue;
-                nr=snprintf(rule,sizeof(rule),"@font-face { font-family: \"%s\"; src: url(\"%s\"); font-weight: %d; font-style: %s; }\n",
-                    family,face_uri,ermreader_font_catalog_weight(fi),ermreader_font_catalog_italic(fi)?"italic":"normal");
+            size_t fi, cap = 1024, used = 0;
+            int found = 0;
+            font_css = malloc(cap);
+            if (font_css) font_css[0] = 0;
+            for (fi = 0; font_css && fi < ermreader_font_catalog_count(); fi++) {
+                char *face_uri;
+                char rule[8192];
+                int nr;
+                if (strcasecmp(ermreader_font_catalog_family(fi), g_reading_font))
+                    continue;
+                face_uri = font_file_uri(ermreader_font_catalog_path(fi));
+                if (!face_uri)
+                    continue;
+                /* Use an internal CSS family alias: font metadata must never be
+                 * interpolated as CSS syntax. Multiple faces retain their styles. */
+                nr = snprintf(rule, sizeof(rule),
+                    "@font-face { font-family: \"ermReaderSelected\"; src: url(\"%s\"); font-weight: %d; font-style: %s; }\n",
+                    face_uri, ermreader_font_catalog_weight(fi),
+                    ermreader_font_catalog_italic(fi) ? "italic" : "normal");
                 free(face_uri);
-                if(nr<=0 || (size_t)nr>=sizeof(rule)) continue;
-                if(used+(size_t)nr+96>cap) { size_t next=cap*2+(size_t)nr+96; char *grown=realloc(font_css,next); if(!grown){free(font_css);font_css=NULL;break;} font_css=grown;cap=next; }
-                memcpy(font_css+used,rule,(size_t)nr); used+=(size_t)nr; font_css[used]=0;
+                if (nr <= 0 || (size_t)nr >= sizeof(rule))
+                    continue;
+                if (used + (size_t)nr + 96 > cap) {
+                    size_t next = cap * 2 + (size_t)nr + 96;
+                    char *grown = realloc(font_css, next);
+                    if (!grown) { free(font_css); font_css = NULL; break; }
+                    font_css = grown;
+                    cap = next;
+                }
+                memcpy(font_css + used, rule, (size_t)nr);
+                used += (size_t)nr;
+                font_css[used] = 0;
+                found = 1;
             }
-            if (font_css && !found) {
+            if (font_css && found) {
+                const char *selection = "* { font-family: \"ermReaderSelected\" !important; }\n";
+                size_t length = strlen(selection);
+                if (used + length + 1 > cap) {
+                    char *grown = realloc(font_css, used + length + 1);
+                    if (grown) { font_css = grown; cap = used + length + 1; }
+                    else { free(font_css); font_css = NULL; }
+                }
+                if (font_css) {
+                    memcpy(font_css + used, selection, length + 1);
+                    used += length;
+                }
+            } else if (font_css) {
+                /* A direct file path is not present in the catalogue. */
                 uri = font_file_uri(g_reading_font);
                 if (uri) {
                     char rule[8192];
@@ -265,12 +295,12 @@ static void load_user_css(fz_context *ctx)
                             if (grown) { font_css = grown; cap = used + (size_t)nr + 1; }
                             else { free(font_css); font_css = NULL; }
                         }
-                        if (font_css) { memcpy(font_css + used, rule, (size_t)nr + 1); used += (size_t)nr; }
+                        if (font_css) {
+                            memcpy(font_css + used, rule, (size_t)nr + 1);
+                            used += (size_t)nr;
+                        }
                     }
                 }
-            } else if (font_css) {
-                int nr = snprintf(font_css + used, cap - used, "* { font-family: \"%s\" !important; }\n", g_reading_font);
-                if (nr < 0 || (size_t)nr >= cap - used) { free(font_css); font_css = NULL; }
             }
         }
 		if (!font_css)
@@ -308,11 +338,6 @@ static void load_user_css(fz_context *ctx)
 	free(font_css);
 	free(combined);
 	free(uri);
-}
-
-const char *db_backend_name(void)
-{
-	return "mupdf";
 }
 
 void db_configure(size_t store_bytes, int aa_bits)
@@ -357,6 +382,14 @@ static void ctx_release(void)
 	}
 }
 
+static int uri_hex_digit(unsigned char c)
+{
+	if (c >= '0' && c <= '9') return c - '0';
+	if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+	if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+	return -1;
+}
+
 static char *uri_to_path(const char *u)
 {
 	size_t n = strlen(u), i, o = 0;
@@ -367,22 +400,22 @@ static char *uri_to_path(const char *u)
 		u += 7;
 	else if (!strncmp(u, "file:", 5))
 		u += 5;
-	else
-	{
+	else {
 		memcpy(r, u, n + 1);
 		return r;
 	}
 	n = strlen(u);
-	for (i = 0; i < n; i++)
-	{
-		if (u[i] == '%' && i + 2 < n)
-		{
-			char h[3] = { u[i+1], u[i+2], 0 };
-			char *e;
-			long v = strtol(h, &e, 16);
-			if (!*e)
-			{
-				r[o++] = (char)v;
+	for (i = 0; i < n; i++) {
+		if (u[i] == '%' && i + 2 < n) {
+			int hi = uri_hex_digit((unsigned char)u[i + 1]);
+			int lo = uri_hex_digit((unsigned char)u[i + 2]);
+			if (hi >= 0 && lo >= 0) {
+				int value = (hi << 4) | lo;
+				if (value == 0) {
+					free(r);
+					return NULL;
+				}
+				r[o++] = (char)value;
 				i += 2;
 				continue;
 			}
@@ -1279,6 +1312,8 @@ static int resolve_page(db_doc *d, const char *uri)
 	return pg;
 }
 
+#define DB_OUTLINE_MAX_DEPTH 128
+
 static int walk(db_doc *d, fz_outline *o, int level, vec_t *v)
 {
 	for (; o; o = o->next)
@@ -1287,14 +1322,15 @@ static int walk(db_doc *d, fz_outline *o, int level, vec_t *v)
 		it.title = strdup(o->title ? o->title : "");
 		it.page = resolve_page(d, o->uri);
 		it.level = level;
-		it.is_open = o->is_open ? 1 : 0;
-		it.has_children = o->down ? 1 : 0;
 		if (!it.title || vec_push(v, &it))
 		{
 			free(it.title);
 			return -1;
 		}
-		if (o->down && walk(d, o->down, level + 1, v))
+		/* Ignore descendants beyond this limit rather than recurse without bound
+		 * on a malformed or pathologically deep document outline. */
+		if (o->down && level + 1 < DB_OUTLINE_MAX_DEPTH
+			&& walk(d, o->down, level + 1, v))
 			return -1;
 	}
 	return 0;

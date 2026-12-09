@@ -1921,7 +1921,7 @@ static void RenderActionMessage(SDL_Surface *display)
 	SDL_Rect box;
 	const unsigned char *p;
 	int text_chars = 0, text_w;
-	Uint32 bg = SDL_MapRGB(display->format, 0x18, 0x18, 0x20);
+	Uint32 bg = SDL_MapRGB(display->format, 0x30, 0x30, 0x30);
 
 	/* Count UTF-8 code points rather than bytes so translated messages keep
 	 * a sensible background width. Current action labels remain short. */
@@ -1948,7 +1948,7 @@ static void RenderLogicalPageIndicator(SDL_Surface *display, ErmReader_RTD *rtd,
 	char label[64];
 	int first = doc->page_cur, last = first, box_w;
 	SDL_Rect box;
-	Uint32 bg = SDL_MapRGB(display->format, 0x18, 0x18, 0x20);
+	Uint32 bg = SDL_MapRGB(display->format, 0x30, 0x30, 0x30);
 	Uint32 fg = SDL_MapRGB(display->format, 0xF0, 0xF0, 0xF0);
 	if (rtd->side_by_side && doc->page_count > 1) {
 		int lp, rp, lw, lh, rw, rh, vertical;
@@ -1969,7 +1969,8 @@ static void RenderLogicalPageIndicator(SDL_Surface *display, ErmReader_RTD *rtd,
 	box.w = box_w;
 	box.h = 24;
 	SDL_FillRect(display, &box, bg);
-	DrawString(display, box.x + 8, box.y + 5, label, fg);
+	QueueUIText(display, box.x + 8, box.y + 2, box.w - 16, box.h - 2,
+		15, label, 0xF0, 0xF0, 0xF0);
 }
 
 /* Reflowable formats such as EPUB must be paginated for the current

@@ -1245,9 +1245,15 @@ static RState TOCInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags)
 			dir = TOCSelectDirection(button);
 			if (dir)
 			{
+				int old_sel = g_toc_sel;
 				TOCStepSel(dir);
-				TOCListNavStart(button, dir);
-				*flags |= FLAG_RENDER;
+				if (g_toc_sel != old_sel)
+				{
+					TOCListNavStart(button, dir);
+					*flags |= FLAG_RENDER;
+				}
+				else
+					ListNavStop();
 				break;
 			}
 			dir = TOCHierarchyDirection(button);

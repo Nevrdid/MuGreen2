@@ -603,7 +603,7 @@ static void FlushUIText(SDL_Surface *display, db_doc *doc)
 {
 	db_text_item *items = NULL;
 	unsigned char *rgba = NULL;
-	SDL_Surface *source = NULL, *rendered = NULL;
+	SDL_Surface *source = NULL;
 	int count = 0, i, out = 0, stride = 0, result = -1;
 	int text_width;
 	unsigned long long hash = 0;
@@ -633,17 +633,17 @@ static void FlushUIText(SDL_Surface *display, db_doc *doc)
 			if (result == 0 && rgba) {
 				source = SDL_CreateRGBSurfaceWithFormatFrom(rgba, text_width, display->h,
 					32, stride, SDL_PIXELFORMAT_RGBA32);
-				if (source)
-					rendered = SDL_ConvertSurfaceFormat(source, SDL_PIXELFORMAT_RGBA32, 0);
-				if (!source || !rendered) result = -1;
-				else if (SDL_SetSurfaceBlendMode(rendered, SDL_BLENDMODE_BLEND) != 0)
+				/* Keep MuPDF's RGBA bytes intact. Converting the surface here
+				 * can discard or alter its per-pixel alpha on some SDL backends. */
+				if (!source) result = -1;
+				else if (SDL_SetSurfaceBlendMode(source, SDL_BLENDMODE_BLEND) != 0)
 					result = -1;
-				else if (SDL_BlitSurface(rendered, NULL, display, NULL) != 0)
+				else if (SDL_BlitSurface(source, NULL, display, NULL) != 0)
 					result = -1;
 				else if ((size_t)text_width * (size_t)display->h * 4u <= 4u * 1024u * 1024u) {
 					SDL_FreeSurface(g_cached_ui_surface);
-					g_cached_ui_surface = rendered;
-					rendered = NULL;
+					g_cached_ui_surface = source;
+					source = NULL;
 					g_cached_ui_width = text_width;
 					g_cached_ui_height = display->h;
 					g_cached_ui_count = count;
@@ -662,7 +662,6 @@ static void FlushUIText(SDL_Surface *display, db_doc *doc)
 		}
 	}
 	SDL_FreeSurface(source);
-	SDL_FreeSurface(rendered);
 	free(rgba);
 	free(items);
 	for (i = 0; i < g_pending_ui_text_count; i++) {
@@ -983,7 +982,9 @@ static void RenderTOCContent(SDL_Surface *display)
 		if (i == g_toc_sel)
 		{
 			hl.x = origin_x;
-			hl.y = y;
+			/* Text glyph coordinates are transformed by MuPDF at 4/3.
+			 * Place the SDL selection bar in that same output coordinate space. */
+			hl.y = (y * 4 + 2) / 3;
 			hl.w = content_w;
 			hl.h = visual_line_h;
 			SDL_FillRect(display, &hl, sel_bg);

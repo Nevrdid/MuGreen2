@@ -83,7 +83,7 @@ static TOCEntry	*g_toc_entries = NULL;
 static int	g_toc_count = 0, g_toc_sel = 0;
 static bool	g_toc_active = false;
 
-/* Tap Select for help; hold it as the hotkey for reader shortcuts. */
+/* Tap Select for the TOC; hold it as the hotkey for reader shortcuts. */
 static bool	g_select_button_held = false;
 static bool	g_select_chord_used = false;
 /* Face-button zoom repeats while held; a short press still zooms once. */
@@ -2362,7 +2362,7 @@ static RState	OpenTOCPanel( ErmReader_RTD *rtd, unsigned short *flags )
 	ListNavStop();
 	/* Opening an overlay must cancel any pending held-zoom repeat. */
 	StopHeldZoom();
-	/* Start toggles the TOC. */
+	/* Select tap toggles the TOC. */
 	if (g_toc_active)
 	{
 		g_toc_active = false;

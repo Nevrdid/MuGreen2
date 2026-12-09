@@ -605,9 +605,16 @@ static void FlushUIText(SDL_Surface *display, db_doc *doc)
 	unsigned char *rgba = NULL;
 	SDL_Surface *source = NULL, *rendered = NULL;
 	int count = 0, i, out = 0, stride = 0, result = -1;
+	int text_width;
 	unsigned long long hash = 0;
 
 	if (!display || !g_pending_ui_text_count) return;
+	/* Diagnostic: constrain the MuPDF text layer to the left half of the
+	 * viewport. The panel is left-aligned; this tests whether pixels/alpha
+	 * from the text surface are painting the otherwise transparent right
+	 * side of the overlay. */
+	text_width = display->w / 2;
+	if (text_width < 1) text_width = display->w;
 	for (i = 0; i < g_pending_ui_text_count; i++)
 		if (g_pending_ui_text[i].surface == display) count++;
 	if (!count) return;
@@ -616,15 +623,15 @@ static void FlushUIText(SDL_Surface *display, db_doc *doc)
 		int n = 0;
 		for (i = 0; i < g_pending_ui_text_count; i++)
 			if (g_pending_ui_text[i].surface == display) items[n++] = g_pending_ui_text[i].item;
-		hash = UIHashItems(items, count, display->w, display->h);
-		if (g_cached_ui_surface && g_cached_ui_width == display->w
+		hash = UIHashItems(items, count, text_width, display->h);
+		if (g_cached_ui_surface && g_cached_ui_width == text_width
 			&& g_cached_ui_height == display->h && g_cached_ui_count == count
 			&& g_cached_ui_hash == hash) {
 			result = SDL_BlitSurface(g_cached_ui_surface, NULL, display, NULL);
 		} else if (doc) {
-			result = db_render_ui_text(doc, display->w, display->h, items, count, &rgba, &stride);
+			result = db_render_ui_text(doc, text_width, display->h, items, count, &rgba, &stride);
 			if (result == 0 && rgba) {
-				source = SDL_CreateRGBSurfaceWithFormatFrom(rgba, display->w, display->h,
+				source = SDL_CreateRGBSurfaceWithFormatFrom(rgba, text_width, display->h,
 					32, stride, SDL_PIXELFORMAT_RGBA32);
 				if (source)
 					rendered = SDL_ConvertSurfaceFormat(source, SDL_PIXELFORMAT_RGBA32, 0);
@@ -633,11 +640,11 @@ static void FlushUIText(SDL_Surface *display, db_doc *doc)
 					result = -1;
 				else if (SDL_BlitSurface(rendered, NULL, display, NULL) != 0)
 					result = -1;
-				else if ((size_t)display->w * (size_t)display->h * 4u <= 4u * 1024u * 1024u) {
+				else if ((size_t)text_width * (size_t)display->h * 4u <= 4u * 1024u * 1024u) {
 					SDL_FreeSurface(g_cached_ui_surface);
 					g_cached_ui_surface = rendered;
 					rendered = NULL;
-					g_cached_ui_width = display->w;
+					g_cached_ui_width = text_width;
 					g_cached_ui_height = display->h;
 					g_cached_ui_count = count;
 					g_cached_ui_hash = hash;

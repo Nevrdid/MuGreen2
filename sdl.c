@@ -932,8 +932,8 @@ static void RenderTOCContent(SDL_Surface *display)
 
 		indent = x0 + g_toc_entries[i].depth * 14;
 		if (n->n_children > 0)
-			DrawString(display, indent, y, n->open ? "-" : "+",
-				i == g_toc_sel ? sel_col : entry_col);
+			DrawString(display, (indent * 4 + 2) / 3, (y * 4 + 2) / 3,
+				n->open ? "-" : "+", i == g_toc_sel ? sel_col : entry_col);
 
 		text_w = origin_x + content_w - indent - 28;
 		if (text_w < 8) text_w = 8;

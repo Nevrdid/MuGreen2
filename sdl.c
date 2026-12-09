@@ -852,6 +852,8 @@ static Uint8 MapControllerButton(ErmReader_RTD *rtd, Uint8 button)
 {
 	int rotation = ErmReader_IsDocValid(rtd) ? (rtd->doc->rotation & 3) : 0;
 	int face_rotation = rtd->face_buttons_rotate ? rotation : 0;
+	int dpad_rotation = g_select_button_held ? face_rotation
+		: (rtd->face_buttons_rotate ? 0 : rotation);
 
 	if (rtd->xbox_layout)
 	{
@@ -861,8 +863,9 @@ static Uint8 MapControllerButton(ErmReader_RTD *rtd, Uint8 button)
 		else if (button == SDL_CONTROLLER_BUTTON_Y) button = SDL_CONTROLLER_BUTTON_X;
 	}
 
-	/* D-pad directions always follow the reader orientation. */
-	switch (rotation)
+	/* Plain D-pad navigation follows document orientation when face-button
+	 * rotation is off. Select+D-pad shortcuts belong to the face-button group. */
+	switch (dpad_rotation)
 	{
 		case 1:
 			switch (button) {
@@ -1030,12 +1033,12 @@ static int LogicalPDFPageDelta(ErmReader_RTD *rtd, Uint8 button)
 	}
 
 	/* D-pad directions have already been rotated into reader coordinates.
-	 * L1/R1 reverse at 180/270 degrees; RTL reverses page progression for
-	 * both shoulder and horizontal D-pad page turns. This affects page turns
-	 * at an edge, not panning. */
+	 * When face-button rotation is enabled, only the face-button group rotates;
+	 * otherwise shoulder page turns follow document orientation. RTL reverses
+	 * page progression for both shoulder and horizontal D-pad page turns. */
 	if (button == SDL_CONTROLLER_BUTTON_LEFTSHOULDER
 		|| button == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER) {
-		if ((doc->rotation & 3) >= 2)
+		if (!rtd->face_buttons_rotate && (doc->rotation & 3) >= 2)
 			page_delta = -page_delta;
 		if (rtd->right_to_left)
 			page_delta = -page_delta;
@@ -2560,7 +2563,14 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 						bool *held = left ? &g_l2_held : &g_r2_held;
 						bool down = event.caxis.value > 16000;
 						if (down && !*held && !g_select_button_held && g_state == NORMAL && ErmReader_IsDocValid( rtd ))
-							SkipPages(rtd->doc, rtd, left ? -10 : 10, &flags);
+						{
+							int delta = left ? -10 : 10;
+						if (!rtd->face_buttons_rotate && (rtd->doc->rotation & 3) >= 2)
+							 delta = -delta;
+						if (rtd->right_to_left)
+							 delta = -delta;
+						SkipPages(rtd->doc, rtd, delta, &flags);
+						}
 						*held = down;
 					}
 					break;

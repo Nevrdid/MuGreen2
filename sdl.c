@@ -2251,7 +2251,7 @@ static void RenderHelpContent(SDL_Surface *display)
 	}
 	
 	if (max_scroll > 0 && g_help_scroll < max_scroll)
-		DrawUtf8(display, panel_extent - 50, display->h - 24, 42,
+		DrawUtf8(display, display->w / 2 - 50, display->h - 24, 42,
 			line_h, 14, "more", 0x80, 0x80, 0x90);
 }
 

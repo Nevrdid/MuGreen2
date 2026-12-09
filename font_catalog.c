@@ -1,4 +1,4 @@
-/* MuGreen2 external reading-font catalogue. SPDX-License-Identifier: AGPL-3.0-only */
+/* ermReader external reading-font catalogue. SPDX-License-Identifier: AGPL-3.0-only */
 #define _XOPEN_SOURCE 700
 #include <stdio.h>
 #include <stdlib.h>
@@ -144,7 +144,7 @@ static int compare_faces(const void *left, const void *right)
     return a->italic - b->italic;
 }
 
-int mugreen2_font_catalog_scan(const char *directory)
+int ermreader_font_catalog_scan(const char *directory)
 {
     size_t i;
     for (i = 0; i < count; i++) { free(faces[i].family); free(faces[i].path); }
@@ -153,12 +153,12 @@ int mugreen2_font_catalog_scan(const char *directory)
     qsort(faces, count, sizeof(*faces), compare_faces);
     return 0;
 }
-size_t mugreen2_font_catalog_count(void) { return count; }
-const char *mugreen2_font_catalog_family(size_t i) { return i < count ? faces[i].family : NULL; }
-const char *mugreen2_font_catalog_path(size_t i) { return i < count ? faces[i].path : NULL; }
-int mugreen2_font_catalog_weight(size_t i) { return i < count ? faces[i].weight : 400; }
-int mugreen2_font_catalog_italic(size_t i) { return i < count ? faces[i].italic : 0; }
-int mugreen2_font_catalog_has_family(const char *name)
+size_t ermreader_font_catalog_count(void) { return count; }
+const char *ermreader_font_catalog_family(size_t i) { return i < count ? faces[i].family : NULL; }
+const char *ermreader_font_catalog_path(size_t i) { return i < count ? faces[i].path : NULL; }
+int ermreader_font_catalog_weight(size_t i) { return i < count ? faces[i].weight : 400; }
+int ermreader_font_catalog_italic(size_t i) { return i < count ? faces[i].italic : 0; }
+int ermreader_font_catalog_has_family(const char *name)
 {
     size_t i;
     if (!name) return 0;

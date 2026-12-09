@@ -1,6 +1,6 @@
 # Build output
 *.o
-mugreen2
+ermreader
 
 # MuPDF build workspace and generated prefixes
 mupdf/

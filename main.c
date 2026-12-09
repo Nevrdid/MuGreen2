@@ -1,4 +1,4 @@
-/* MuGreen2 - the document reader
+/* ermReader - the document reader
  * Copyright (C) 2009 Florian Tobias Schandinat
  *
  * This program is free software: you can redistribute it and/or modify
@@ -15,9 +15,9 @@
  */
 
 /* This Green-derived file retains its original GPL-3.0 terms.
- * The combined MuGreen2 application is distributed under AGPL-3.0-only;
+ * The combined ermReader application is distributed under AGPL-3.0-only;
  * see LICENSE and README.md. The original copyright notice is preserved.
- * MuGreen2 modifications and adaptation: 2026; distributed as part of
+ * ermReader modifications and adaptation: 2026; distributed as part of
  * the AGPL-3.0-only application. Original Green attribution is retained.
  */
 
@@ -25,16 +25,16 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
-#include "green.h"
+#include "ermreader.h"
 
-#ifndef MUGREEN2_VERSION
-#define MUGREEN2_VERSION "unknown"
+#ifndef ERMREADER_VERSION
+#define ERMREADER_VERSION "unknown"
 #endif
 
 
 const char	*help_text =
 "Usage:\n"
-"    mugreen2 [<options>] <document file>\n"
+"    ermreader [<options>] <document file>\n"
 "\n"
 "The following options are available:\n"
 "    -fit=<mode>                 initial fit: none, width, height or page\n"
@@ -60,12 +60,11 @@ const char	*help_text =
 "    -version                    displays version information\n"
 "\n"
 "Environment variables:\n"
-"    MUGREEN2_DATA_DIR           application settings and reading-state directory\n"
-"    MUGREEN2_USER_CSS           optional HTML/EPUB/TXT stylesheet (including @font-face rules)\n"
-"    MUGREEN2_FONT_DIR           external font library (overridden by -font-dir)\n"
+"    ERMREADER_DATA_DIR           application settings and reading-state directory\n"
+"    ERMREADER_USER_CSS           optional HTML/EPUB/TXT stylesheet (including @font-face rules)\n"
+"    ERMREADER_FONT_DIR           external font library (overridden by -font-dir)\n"
 "\n"
-"Further help is available online:\n"
-"    https://github.com/Nevrdid/MuGreen2\n";
+"Use the README for build and usage documentation.\n";
 
 
 void	PrintHelp()
@@ -76,7 +75,7 @@ void	PrintHelp()
 
 void	PrintVersion()
 {
-	printf( "MuGreen2 - the document reader\nversion: %s\nlicense: GNU AGPL-3.0-only\nproject: https://github.com/Nevrdid/MuGreen2\n", MUGREEN2_VERSION );
+	printf( "ermReader - the document reader\nversion: %s\nlicense: GNU AGPL-3.0-only\n", ERMREADER_VERSION );
 	return;
 }
 
@@ -108,16 +107,16 @@ static int OpenExitCode( db_open_result result )
 {
 	switch (result)
 	{
-		case DB_OPEN_NOT_FOUND: return GREEN_EXIT_FILE_NOT_FOUND;
-		case DB_OPEN_NOT_READABLE: return GREEN_EXIT_FILE_UNREADABLE;
+		case DB_OPEN_NOT_FOUND: return ERMREADER_EXIT_FILE_NOT_FOUND;
+		case DB_OPEN_NOT_READABLE: return ERMREADER_EXIT_FILE_UNREADABLE;
 		case DB_OPEN_INVALID_DOCUMENT:
-		case DB_OPEN_NOT_REGULAR: return GREEN_EXIT_INVALID_DOCUMENT;
-		case DB_OPEN_PASSWORD_REQUIRED: return GREEN_EXIT_PASSWORD_REQUIRED;
+		case DB_OPEN_NOT_REGULAR: return ERMREADER_EXIT_INVALID_DOCUMENT;
+		case DB_OPEN_PASSWORD_REQUIRED: return ERMREADER_EXIT_PASSWORD_REQUIRED;
 		case DB_OPEN_INVALID_ARGUMENT:
 		case DB_OPEN_NO_MEMORY:
 		case DB_OPEN_BACKEND_ERROR:
 		case DB_OPEN_IO_ERROR:
-		default: return GREEN_EXIT_OPEN_ERROR;
+		default: return ERMREADER_EXIT_OPEN_ERROR;
 	}
 }
 
@@ -133,8 +132,8 @@ static int PrintPageCount( const char *document )
 	{
 		snprintf( log_message, sizeof( log_message ), "Cannot open '%s': %s",
 			document, message[0] ? message : "unknown error" );
-		Green_LogMessage( log_message );
-		fprintf( stderr, "MuGreen2: %s\n", log_message );
+		ErmReader_LogMessage( log_message );
+		fprintf( stderr, "ermReader: %s\n", log_message );
 		return OpenExitCode( result );
 	}
 	printf( "%d\n", db_page_count( doc ) );
@@ -161,7 +160,7 @@ static int ExportImage( const char *document, const char *out, int page, int max
 	{
 		snprintf( log_message, sizeof( log_message ), "'%s' has %d page(s); page %d was requested",
 			document, db_page_count( doc ), page );
-		rc = GREEN_EXIT_USAGE;
+		rc = ERMREADER_EXIT_USAGE;
 	}
 	else
 	{
@@ -173,18 +172,18 @@ static int ExportImage( const char *document, const char *out, int page, int max
 		}
 		snprintf( log_message, sizeof( log_message ), "Cannot export page %d of '%s' to '%s': %s",
 			page, document, out, db_error_message( doc ) );
-		rc = r == DB_EXPORT_WRITE_FAILED ? GREEN_EXIT_EXPORT : GREEN_EXIT_RENDER;
+		rc = r == DB_EXPORT_WRITE_FAILED ? ERMREADER_EXIT_EXPORT : ERMREADER_EXIT_RENDER;
 	}
 	if (doc)
 		db_close( doc );
-	Green_LogMessage( log_message );
-	fprintf( stderr, "MuGreen2: %s\n", log_message );
+	ErmReader_LogMessage( log_message );
+	fprintf( stderr, "ermReader: %s\n", log_message );
 	return rc;
 }
 
 int	main( int argc, char *argv[] )
 {
-	Green_RTD	rtd;
+	ErmReader_RTD	rtd;
 	char	*opt;
 	int i, err = 0, document_count = 0;
 	bool page_count_only = false, list_fonts = false;
@@ -228,7 +227,7 @@ int	main( int argc, char *argv[] )
 			export_options_present = true;
 	}
 	if (!export_options_present)
-		Green_LoadSettings( &rtd );
+		ErmReader_LoadSettings( &rtd );
 	
 	for (i = 1; i < argc; i++)
 	{
@@ -395,28 +394,28 @@ int	main( int argc, char *argv[] )
 			export_opts_set = true;
 		}
 		else if (!strcmp( opt, "fullscreen" ))
-			rtd.flags |= GREEN_FULLSCREEN;
+			rtd.flags |= ERMREADER_FULLSCREEN;
 		else if (!strcmp( opt, "no-fullscreen" ))
-			rtd.flags &= ~GREEN_FULLSCREEN;
+			rtd.flags &= ~ERMREADER_FULLSCREEN;
 		else
 			err = -1;
 		
 		if (err)
 		{
-			fprintf( stderr, "MuGreen2: invalid option or value: %s\n", argv[i] );
+			fprintf( stderr, "ermReader: invalid option or value: %s\n", argv[i] );
 			PrintHelp();
-			return GREEN_EXIT_USAGE;
+			return ERMREADER_EXIT_USAGE;
 		}
 	}
 	
 	if (db_configure_font_dir(font_dir))
 	{
         {
-            const char *bad_dir = font_dir ? font_dir : getenv("MUGREEN2_FONT_DIR");
-            fprintf(stderr, "MuGreen2: cannot use font directory: %s\n",
+            const char *bad_dir = font_dir ? font_dir : getenv("ERMREADER_FONT_DIR");
+            fprintf(stderr, "ermReader: cannot use font directory: %s\n",
                 bad_dir ? bad_dir : "<data directory>/fonts");
         }
-		return GREEN_EXIT_USAGE;
+		return ERMREADER_EXIT_USAGE;
 	}
 
 	if (list_fonts)
@@ -434,24 +433,24 @@ int	main( int argc, char *argv[] )
 
 	if (document_count != 1)
 	{
-		fprintf( stderr, "MuGreen2: please provide exactly one document file.\n\n" );
+		fprintf( stderr, "ermReader: please provide exactly one document file.\n\n" );
 		PrintHelp();
-		return GREEN_EXIT_USAGE;
+		return ERMREADER_EXIT_USAGE;
 	}
 	if (page_count_only && export_path)
 	{
-		fprintf( stderr, "MuGreen2: -page-count cannot be combined with -export.\n" );
-		return GREEN_EXIT_USAGE;
+		fprintf( stderr, "ermReader: -page-count cannot be combined with -export.\n" );
+		return ERMREADER_EXIT_USAGE;
 	}
 	if (!export_path && export_opts_set)
 	{
-		fprintf( stderr, "MuGreen2: -export-page and -export-size need -export=<file>.\n" );
-		return GREEN_EXIT_USAGE;
+		fprintf( stderr, "ermReader: -export-page and -export-size need -export=<file>.\n" );
+		return ERMREADER_EXIT_USAGE;
 	}
 	if (db_configure_font( reading_font ))
 	{
-		fprintf( stderr, "MuGreen2: invalid or unreadable font: %s\n", reading_font ? reading_font : "" );
-		return GREEN_EXIT_USAGE;
+		fprintf( stderr, "ermReader: invalid or unreadable font: %s\n", reading_font ? reading_font : "" );
+		return ERMREADER_EXIT_USAGE;
 	}
 	db_configure( mupdf_store_bytes, -1 );
 	if (page_count_only)
@@ -460,7 +459,7 @@ int	main( int argc, char *argv[] )
 		return ExportImage( document_file, export_path, export_page, export_w, export_h );
 	{
 		char open_error[512];
-		db_open_result result = Green_Open( &rtd, document_file, open_error, sizeof( open_error ) );
+		db_open_result result = ErmReader_Open( &rtd, document_file, open_error, sizeof( open_error ) );
 		if (result != DB_OPEN_OK)
 		{
 			int exit_code;
@@ -469,12 +468,12 @@ int	main( int argc, char *argv[] )
 				char log_message[1024];
 				snprintf( log_message, sizeof( log_message ), "Cannot open '%s': %s",
 					document_file, open_error[0] ? open_error : "unknown error" );
-				Green_LogMessage( log_message );
-				fprintf( stderr, "MuGreen2: %s\n", log_message );
+				ErmReader_LogMessage( log_message );
+				fprintf( stderr, "ermReader: %s\n", log_message );
 			}
 			return exit_code;
 		}
 	}
 
-	return Green_SDL_Main( &rtd );
+	return ErmReader_SDL_Main( &rtd );
 }

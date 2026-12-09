@@ -19,7 +19,7 @@ A code review or commit is not a build/device test. Record failures only while t
 - [ ] Trigger a recoverable content/image error and verify the on-screen warning marker and corresponding log entry.
 - [ ] Test an empty PDF and PDFs with malformed or non-positive page dimensions; verify safe rejection/fallback without a crash.
 - [ ] If a suitable sample is available, exercise the render-failing PDF/page path and verify its stable exit/recovery behaviour.
-- [ ] Recheck invalid-path diagnostics in `<datadir>/mugreen2.log`, separately from invalid CLI-option diagnostics.
+- [ ] Recheck invalid-path diagnostics in `<datadir>/ermreader.log`, separately from invalid CLI-option diagnostics.
 
 ### Persistence
 
@@ -101,7 +101,7 @@ A code review or commit is not a build/device test. Record failures only while t
 
 ## CBR / RAR comic-book archives
 
-- [ ] Build static libarchive, MuPDF with `archive=yes`, and MuGreen2 for native, AArch64, and ARMHF; verify the final executable has no `libarchive.so` runtime dependency.
+- [ ] Build static libarchive, MuPDF with `archive=yes`, and ermReader for native, AArch64, and ARMHF; verify the final executable has no `libarchive.so` runtime dependency.
 - [ ] Open representative RAR4 and RAR5 `.cbr` files, including stored and compressed image entries; verify all pages render and archive ordering is natural and consistent.
 - [ ] Verify CBR page count, navigation, export, saved reading position, rotation, night mode, and single-/dual-page presentation.
 - [ ] Test non-image entries, directories, unusual filenames, spaces, non-ASCII names, missing entries, and unsupported compression methods.

@@ -1,4 +1,4 @@
-/* MuGreen2 - the document reader
+/* ermReader - the document reader
  * Copyright (C) 2009 Florian Tobias Schandinat
  *
  * This program is free software: you can redistribute it and/or modify
@@ -15,9 +15,9 @@
  */
 
 /* This Green-derived file retains its original GPL-3.0 terms.
- * The combined MuGreen2 application is distributed under AGPL-3.0-only;
+ * The combined ermReader application is distributed under AGPL-3.0-only;
  * see LICENSE and README.md. The original copyright notice is preserved.
- * MuGreen2 modifications and adaptation: 2026; distributed as part of
+ * ermReader modifications and adaptation: 2026; distributed as part of
  * the AGPL-3.0-only application. Original Green attribution is retained.
  */
 
@@ -32,10 +32,10 @@
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <errno.h>
-#include "green.h"
+#include "ermreader.h"
 
 
-/* Per-document state lives below the shared MuGreen2 data directory.
+/* Per-document state lives below the shared ermReader data directory.
  * Two independent 64-bit hashes keep filenames short; the canonical URI is
  * stored inside each file and checked on load to detect hash collisions.
  */
@@ -84,7 +84,7 @@ static int UsableDirectory( char *path )
 
 /* Resolve one writable, shared application data directory. All settings and
  * per-document state use this directory so launchers have one override. */
-const char *Green_GetDataDirectory( void )
+const char *ErmReader_GetDataDirectory( void )
 {
 	static char directory[PATH_MAX];
 	static bool resolved = false;
@@ -99,7 +99,7 @@ const char *Green_GetDataDirectory( void )
 		return directory[0] ? directory : NULL;
 	resolved = true;
 
-	override = getenv( "MUGREEN2_DATA_DIR" );
+	override = getenv( "ERMREADER_DATA_DIR" );
 	if (override && *override)
 	{
 		if (override[0] == '/')
@@ -116,13 +116,13 @@ const char *Green_GetDataDirectory( void )
 		}
 		if (n >= 0 && n < (int)sizeof( candidate ) && UsableDirectory( candidate ) == 0)
 			goto use_candidate;
-		fprintf( stderr, "MuGreen2: warning: MUGREEN2_DATA_DIR '%s' is unusable; trying default data directories.\n", override );
+		fprintf( stderr, "ermReader: warning: ERMREADER_DATA_DIR '%s' is unusable; trying default data directories.\n", override );
 	}
 
 	xdg = getenv( "XDG_DATA_HOME" );
 	if (xdg && xdg[0] == '/')
 	{
-		n = snprintf( candidate, sizeof( candidate ), "%s/mugreen2", xdg );
+		n = snprintf( candidate, sizeof( candidate ), "%s/ermreader", xdg );
 		if (n >= 0 && n < (int)sizeof( candidate ) && UsableDirectory( candidate ) == 0)
 			goto use_candidate;
 	}
@@ -130,7 +130,7 @@ const char *Green_GetDataDirectory( void )
 	home = getenv( "HOME" );
 	if (home && home[0] == '/')
 	{
-		n = snprintf( candidate, sizeof( candidate ), "%s/.local/share/mugreen2", home );
+		n = snprintf( candidate, sizeof( candidate ), "%s/.local/share/ermreader", home );
 		if (n >= 0 && n < (int)sizeof( candidate ) && UsableDirectory( candidate ) == 0)
 			goto use_candidate;
 	}
@@ -146,7 +146,7 @@ const char *Green_GetDataDirectory( void )
 		if (slash)
 		{
 			*slash = 0;
-			n = snprintf( candidate, sizeof( candidate ), "%s/.mugreen2-data", executable );
+			n = snprintf( candidate, sizeof( candidate ), "%s/.ermreader-data", executable );
 			if (n >= 0 && n < (int)sizeof( candidate ) && UsableDirectory( candidate ) == 0)
 				goto use_candidate;
 		}
@@ -154,7 +154,7 @@ const char *Green_GetDataDirectory( void )
 
 	if (!warned)
 	{
-		fprintf( stderr, "MuGreen2: warning: no writable data directory; reading state and settings will not be saved. Set MUGREEN2_DATA_DIR to choose a writable directory.\n" );
+		fprintf( stderr, "ermReader: warning: no writable data directory; reading state and settings will not be saved. Set ERMREADER_DATA_DIR to choose a writable directory.\n" );
 		warned = true;
 	}
 	return NULL;
@@ -174,14 +174,14 @@ static const char *GetDocumentsDirectory( void )
 	if (resolved)
 		return directory[0] ? directory : NULL;
 	resolved = true;
-	base = Green_GetDataDirectory();
+	base = ErmReader_GetDataDirectory();
 	if (!base)
 		return NULL;
 	n = snprintf( directory, sizeof( directory ), "%s/documents", base );
 	if (n < 0 || n >= (int)sizeof( directory ) || UsableDirectory( directory ))
 	{
 		directory[0] = 0;
-		fprintf( stderr, "MuGreen2: warning: document-state directory is not writable; document state will not be saved.\n" );
+		fprintf( stderr, "ermReader: warning: document-state directory is not writable; document state will not be saved.\n" );
 		return NULL;
 	}
 	return directory;
@@ -205,15 +205,15 @@ static char *DocumentStatePath( const char *uri, char *path, size_t size )
 	return path;
 }
 
-#define GREEN_MIN_FINE_SCALE 0.05
-#define GREEN_MAX_FINE_SCALE 20.0
+#define ERMREADER_MIN_FINE_SCALE 0.05
+#define ERMREADER_MAX_FINE_SCALE 20.0
 
 static double ClampFineScale( double scale )
 {
-	if (!isfinite( scale ) || scale < GREEN_MIN_FINE_SCALE)
-		return GREEN_MIN_FINE_SCALE;
-	if (scale > GREEN_MAX_FINE_SCALE)
-		return GREEN_MAX_FINE_SCALE;
+	if (!isfinite( scale ) || scale < ERMREADER_MIN_FINE_SCALE)
+		return ERMREADER_MIN_FINE_SCALE;
+	if (scale > ERMREADER_MAX_FINE_SCALE)
+		return ERMREADER_MAX_FINE_SCALE;
 	return scale;
 }
 
@@ -276,7 +276,7 @@ static bool ParseDocumentState(char *line, bool has_page_count, int *page,
     return true;
 }
 
-static bool LoadDocumentState(Green_Document *doc)
+static bool LoadDocumentState(ErmReader_Document *doc)
 {
     char path[PATH_MAX + 64], saved_uri[8192], line[512];
     FILE *file;
@@ -292,9 +292,9 @@ static bool LoadDocumentState(Green_Document *doc)
         fclose(file);
         return false;
     }
-    if (!strcmp(line, "MUGREEN2 4\n"))
+    if (!strcmp(line, "ERMREADER 4\n"))
         version = 4;
-    else if (!strcmp(line, "MUGREEN2 3\n"))
+    else if (!strcmp(line, "ERMREADER 3\n"))
         version = 3;
     else {
         fclose(file);
@@ -345,7 +345,7 @@ static bool LoadDocumentState(Green_Document *doc)
     doc->xoffset = x < 0 ? 0 : x;
     doc->yoffset = y < 0 ? 0 : y;
     doc->rotation = ((rotation % 4) + 4) % 4;
-    doc->fit_method = (Green_FitMethod)fit;
+    doc->fit_method = (ErmReader_FitMethod)fit;
     return true;
 }
 
@@ -412,7 +412,7 @@ static void AtomicWriteText( const char *path, const char *content )
 	}
 }
 
-static void SaveDocumentState(Green_Document *doc)
+static void SaveDocumentState(ErmReader_Document *doc)
 {
     char path[PATH_MAX + 64], content[9000];
     double scale;
@@ -420,7 +420,7 @@ static void SaveDocumentState(Green_Document *doc)
         return;
     scale = ClampFineScale(doc->finescale);
     if (snprintf(content, sizeof(content),
-        "MUGREEN2 4\n%s\n%d %d %.6f %d %d %d %d\n",
+        "ERMREADER 4\n%s\n%d %d %.6f %d %d %d %d\n",
         doc->uri, doc->page_cur + 1, doc->page_count, scale,
         doc->xoffset < 0 ? 0 : doc->xoffset,
         doc->yoffset < 0 ? 0 : doc->yoffset,
@@ -430,12 +430,12 @@ static void SaveDocumentState(Green_Document *doc)
     AtomicWriteText(path, content);
 }
 
-void Green_SaveDocumentState( Green_Document *doc )
+void ErmReader_SaveDocumentState( ErmReader_Document *doc )
 {
 	SaveDocumentState( doc );
 }
 
-static void	RestoreLastPage( Green_Document *doc )
+static void	RestoreLastPage( ErmReader_Document *doc )
 {
 	if (!doc || !doc->uri)
 		return;
@@ -510,9 +510,9 @@ static char *FilenameToURI( const char *filename )
 	return uri;
 }
 
-db_open_result Green_Open( Green_RTD *rtd, const char *filename, char *message, size_t message_size )
+db_open_result ErmReader_Open( ErmReader_RTD *rtd, const char *filename, char *message, size_t message_size )
 {
-	Green_Document	*doc;
+	ErmReader_Document	*doc;
 	db_open_result result;
 
 	if (message && message_size)
@@ -567,9 +567,9 @@ db_open_result Green_Open( Green_RTD *rtd, const char *filename, char *message, 
 	return DB_OPEN_OK;
 }
 
-void	Green_Close( Green_RTD *rtd )
+void	ErmReader_Close( ErmReader_RTD *rtd )
 {
-	Green_Document	*doc;
+	ErmReader_Document	*doc;
 
 	if (!rtd || !rtd->doc)
 		return;
@@ -581,25 +581,25 @@ void	Green_Close( Green_RTD *rtd )
 	rtd->doc = NULL;
 }
 
-void	Green_SaveAllLastPages( Green_RTD *rtd )
+void	ErmReader_SaveAllLastPages( ErmReader_RTD *rtd )
 {
 	if (!rtd)
 		return;
 	if (rtd->doc)
 		SaveDocumentState( rtd->doc );
 	
-	Green_SaveSettings( rtd );
+	ErmReader_SaveSettings( rtd );
 	return;
 }
 
-void Green_LogMessage( const char *message )
+void ErmReader_LogMessage( const char *message )
 {
 	char path[PATH_MAX + 32];
-	const char *directory = Green_GetDataDirectory();
+	const char *directory = ErmReader_GetDataDirectory();
 	FILE *file;
 
 	if (!directory || !message || !*message
-		|| snprintf( path, sizeof( path ), "%s/mugreen2.log", directory ) >= (int)sizeof( path ))
+		|| snprintf( path, sizeof( path ), "%s/ermreader.log", directory ) >= (int)sizeof( path ))
 		return;
 	file = fopen( path, "a" );
 	if (!file)
@@ -611,7 +611,7 @@ void Green_LogMessage( const char *message )
 static char *SettingsPath( void )
 {
 	static char path[PATH_MAX + 32];
-	const char *directory = Green_GetDataDirectory();
+	const char *directory = ErmReader_GetDataDirectory();
 
 	if (!directory || snprintf( path, sizeof( path ), "%s/settings", directory ) >= (int)sizeof( path ))
 		return NULL;
@@ -633,7 +633,7 @@ static bool ParseBooleanSetting( const char *line, const char *key, bool *value 
 	return false;
 }
 
-void	Green_LoadSettings( Green_RTD *rtd )
+void	ErmReader_LoadSettings( ErmReader_RTD *rtd )
 {
 	FILE	*file;
 	char	*path = SettingsPath();
@@ -668,7 +668,7 @@ void	Green_LoadSettings( Green_RTD *rtd )
 	return;
 }
 
-void	Green_SaveSettings( Green_RTD *rtd )
+void	ErmReader_SaveSettings( ErmReader_RTD *rtd )
 {
 	char	*path = SettingsPath();
 	char	content[128];
@@ -685,7 +685,7 @@ void	Green_SaveSettings( Green_RTD *rtd )
 	return;
 }
 
-double	Green_Fit( Green_Document *doc, int w, int h )
+double	ErmReader_Fit( ErmReader_Document *doc, int w, int h )
 {
 	double	pwidth, pheight;
 	
@@ -693,9 +693,9 @@ double	Green_Fit( Green_Document *doc, int w, int h )
 		return 1;
 	
 	if (doc->rotation % 2)
-		Green_PageSize( doc, doc->page_cur, &pheight, &pwidth );
+		ErmReader_PageSize( doc, doc->page_cur, &pheight, &pwidth );
 	else
-		Green_PageSize( doc, doc->page_cur, &pwidth, &pheight );
+		ErmReader_PageSize( doc, doc->page_cur, &pwidth, &pheight );
 	
 	if (!isfinite(pwidth) || !isfinite(pheight) || pwidth <= 0 || pheight <= 0)
 		return 1;
@@ -712,14 +712,14 @@ double	Green_Fit( Green_Document *doc, int w, int h )
 
 /* Calculate fit in the unrotated logical page coordinate system used by the
  * SDL renderer, without changing the document's saved reader rotation. */
-double Green_FitLogical( Green_Document *doc, int w, int h )
+double ErmReader_FitLogical( ErmReader_Document *doc, int w, int h )
 {
-	Green_Document logical_doc;
+	ErmReader_Document logical_doc;
 
 	if (!doc)
 		return 1;
 	logical_doc = *doc;
 	logical_doc.rotation = 0;
-	return Green_Fit( &logical_doc, w, h );
+	return ErmReader_Fit( &logical_doc, w, h );
 }
 

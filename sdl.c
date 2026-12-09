@@ -1,4 +1,4 @@
-/* MuGreen2 - the document reader
+/* ermReader - the document reader
  * Copyright (C) 2009 Florian Tobias Schandinat
  *
  * This program is free software: you can redistribute it and/or modify
@@ -15,9 +15,9 @@
  */
 
 /* This Green-derived file retains its original GPL-3.0 terms.
- * The combined MuGreen2 application is distributed under AGPL-3.0-only;
+ * The combined ermReader application is distributed under AGPL-3.0-only;
  * see LICENSE and README.md. The original copyright notice is preserved.
- * MuGreen2 modifications and adaptation: 2026; distributed as part of
+ * ermReader modifications and adaptation: 2026; distributed as part of
  * the AGPL-3.0-only application. Original Green attribution is retained.
  */
 
@@ -41,10 +41,10 @@
 # include <SDL.h>
 # include <SDL_gamecontroller.h>
 #endif
-#include "green.h"
+#include "ermreader.h"
 
-#ifndef MUGREEN2_VERSION
-#define MUGREEN2_VERSION "unknown"
+#ifndef ERMREADER_VERSION
+#define ERMREADER_VERSION "unknown"
 #endif
 
 
@@ -163,10 +163,9 @@ static const char	*g_help_lines[] = {
 	"Rotate controls: -control-rotation (default: off)",
 	"L2 / R2        Page jumps (if supported)",
 	"",
-	"About MuGreen2",
-	"Version " MUGREEN2_VERSION,
+	"About ermReader",
+	"Version " ERMREADER_VERSION,
 	"License: AGPL-3.0-only",
-	"github.com/Nevrdid/MuGreen2",
 };
 #define HELP_LINE_COUNT	((int)(sizeof( g_help_lines ) / sizeof( g_help_lines[0] )))
 
@@ -494,7 +493,7 @@ static void	FreeTOC( TOCNode *node )
 
 static void	RebuildTOCFlat( void );
 
-static void	BuildTOC( Green_RTD *rtd )
+static void	BuildTOC( ErmReader_RTD *rtd )
 {
 	db_outline_item	*items = NULL;
 	TOCNode		**last = NULL;
@@ -502,7 +501,7 @@ static void	BuildTOC( Green_RTD *rtd )
 	
 	FreeTOC( g_toc );
 	g_toc = NULL;
-	if (!Green_IsDocValid( rtd))
+	if (!ErmReader_IsDocValid( rtd))
 		return;
 	
 	n = db_outline_load( rtd->doc->doc, &items );
@@ -556,9 +555,9 @@ static void	BuildTOC( Green_RTD *rtd )
 	return;
 }
 
-static void	EnsureTOC( Green_RTD *rtd )
+static void	EnsureTOC( ErmReader_RTD *rtd )
 {
-	if (!Green_IsDocValid( rtd))
+	if (!ErmReader_IsDocValid( rtd))
 		return;
 	
 	if (!g_toc)
@@ -692,7 +691,7 @@ static void RenderTOCContent(SDL_Surface *display)
 	}
 }
 
-static void RenderTOC(SDL_Surface *display, Green_RTD *rtd)
+static void RenderTOC(SDL_Surface *display, ErmReader_RTD *rtd)
 {
 	(void)rtd;
 	if (g_toc_active)
@@ -711,15 +710,15 @@ static int	FindParentIndex( TOCNode *target )
 	return -1;
 }
 
-static int	TOCGoToPage( Green_RTD *rtd, TOCNode *node, unsigned short *flags )
+static int	TOCGoToPage( ErmReader_RTD *rtd, TOCNode *node, unsigned short *flags )
 {
-	Green_Document	*doc;
+	ErmReader_Document	*doc;
 	
-	if (!node || node->page < 0 || !Green_IsDocValid( rtd))
+	if (!node || node->page < 0 || !ErmReader_IsDocValid( rtd))
 		return 0;
 	
 	doc = rtd->doc;
-	if (Green_GotoPage( doc, node->page, true ))
+	if (ErmReader_GotoPage( doc, node->page, true ))
 	{
 		*flags |= FLAG_RENDER;
 		return 1;
@@ -753,9 +752,9 @@ static int IsDpadButton(Uint8 button)
 }
 
 /* Convert SDL GameController button IDs into the reader's logical controls. */
-static Uint8 MapControllerButton(Green_RTD *rtd, Uint8 button)
+static Uint8 MapControllerButton(ErmReader_RTD *rtd, Uint8 button)
 {
-	int rotation = (rtd->controls_rotate && Green_IsDocValid(rtd)) ? (rtd->doc->rotation & 3) : 0;
+	int rotation = (rtd->controls_rotate && ErmReader_IsDocValid(rtd)) ? (rtd->doc->rotation & 3) : 0;
 
 	if (rtd->xbox_layout)
 	{
@@ -844,7 +843,7 @@ static void TOCListNavStart(Uint8 button, int dir)
 	g_list_nav_next = SDL_GetTicks() + LIST_NAV_DELAY_MS;
 }
 
-static RState TOCInput(Green_RTD *rtd, Uint8 button, unsigned short *flags)
+static RState TOCInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags)
 {
 	int dir;
 	TOCNode *n;
@@ -889,14 +888,14 @@ static RState TOCInput(Green_RTD *rtd, Uint8 button, unsigned short *flags)
 /* Horizontal spread order follows reading direction; vertical spreads
  * always retain document order. The optional cover offset leaves page 1
  * unpaired, then groups pages 2-3, 4-5, and so on. */
-static int LogicalSpreadOrderReversed(Green_RTD *rtd)
+static int LogicalSpreadOrderReversed(ErmReader_RTD *rtd)
 {
     return !rtd->spread_vertical && rtd->right_to_left;
 }
 
-static int LogicalPDFPageDelta(Green_RTD *rtd, Uint8 button)
+static int LogicalPDFPageDelta(ErmReader_RTD *rtd, Uint8 button)
 {
-	Green_Document *doc = rtd->doc;
+	ErmReader_Document *doc = rtd->doc;
 	int page_delta;
 
 	switch (button) {
@@ -932,7 +931,7 @@ static int LogicalPDFPageDelta(Green_RTD *rtd, Uint8 button)
 	return page_delta;
 }
 
-static int GetLogicalSpreadMetrics(Green_RTD *rtd, SDL_Surface *display,
+static int GetLogicalSpreadMetrics(ErmReader_RTD *rtd, SDL_Surface *display,
     double *scale, int *lp, int *rp, int *lw, int *lh, int *rw, int *rh,
     int *vertical);
 
@@ -941,9 +940,9 @@ static int GetLogicalSpreadMetrics(Green_RTD *rtd, SDL_Surface *display,
 
 /* A page without a compatible fixed neighbour occupies one virtual spread
  * slot. Fit it as though an equal-sized partner occupied the other slot. */
-static double LogicalPDFPageScale(Green_RTD *rtd, SDL_Surface *display)
+static double LogicalPDFPageScale(ErmReader_RTD *rtd, SDL_Surface *display)
 {
-    Green_Document *doc = rtd->doc;
+    ErmReader_Document *doc = rtd->doc;
     double page_w, page_h, fit_w, fit_h, base_scale;
     int lp, rp, lw, lh, rw, rh, vertical;
 
@@ -951,9 +950,9 @@ static double LogicalPDFPageScale(Green_RTD *rtd, SDL_Surface *display)
         if (GetLogicalSpreadMetrics(rtd, display, &base_scale, &lp, &rp,
             &lw, &lh, &rw, &rh, &vertical))
             return base_scale;
-        Green_PageSize(doc, doc->page_cur, &page_w, &page_h);
+        ErmReader_PageSize(doc, doc->page_cur, &page_w, &page_h);
         if (!isfinite(page_w) || !isfinite(page_h) || page_w <= 0 || page_h <= 0)
-            return Green_FitLogical(doc, display->w, display->h) * doc->finescale;
+            return ErmReader_FitLogical(doc, display->w, display->h) * doc->finescale;
         if (rtd->spread_vertical) {
             fit_w = page_w;
             fit_h = page_h * 2.0;
@@ -973,17 +972,17 @@ static double LogicalPDFPageScale(Green_RTD *rtd, SDL_Surface *display)
         }
         return base_scale * doc->finescale;
     }
-    return Green_FitLogical(doc, display->w, display->h) * doc->finescale;
+    return ErmReader_FitLogical(doc, display->w, display->h) * doc->finescale;
 }
 
-static int LogicalSpreadPageTurn(Green_RTD *rtd, SDL_Surface *display, int page_delta);
+static int LogicalSpreadPageTurn(ErmReader_RTD *rtd, SDL_Surface *display, int page_delta);
 
 /* Pan in logical page coordinates. A D-pad page turn is allowed once the
  * viewport is within a small tolerance of the corresponding edge. Page and
  * viewport dimensions are logical, including after display-axis rotation. */
-static int ScrollLogicalPDFPage(Green_RTD *rtd, SDL_Surface *display, Uint8 button, int allow_page_turn)
+static int ScrollLogicalPDFPage(ErmReader_RTD *rtd, SDL_Surface *display, Uint8 button, int allow_page_turn)
 {
-	Green_Document *doc = rtd->doc;
+	ErmReader_Document *doc = rtd->doc;
 	double scale;
 	int page_w, page_h, max_x, max_y;
 	int dx = 0, dy = 0, logical_dx, logical_dy, step;
@@ -1031,7 +1030,7 @@ static int ScrollLogicalPDFPage(Green_RTD *rtd, SDL_Surface *display, Uint8 butt
 		int page_delta = LogicalPDFPageDelta(rtd, button);
 		if (page_delta && rtd->side_by_side && doc->page_count > 1)
 			return LogicalSpreadPageTurn(rtd, display, page_delta);
-		if (page_delta && Green_GotoPage(doc, doc->page_cur + page_delta, true)) {
+		if (page_delta && ErmReader_GotoPage(doc, doc->page_cur + page_delta, true)) {
 			int next_page = rtd->right_to_left ? page_delta < 0 : page_delta > 0;
 			int enter_from_right = rtd->right_to_left ? next_page : !next_page;
 			/* Page turns always enter at the top. The reading direction chooses
@@ -1061,9 +1060,9 @@ static int ScrollLogicalPDFPage(Green_RTD *rtd, SDL_Surface *display, Uint8 butt
 }
 
 /* Zoom a logical single page around the viewport centre. */
-static int ZoomLogicalPDFPage(Green_RTD *rtd, SDL_Surface *display, double factor)
+static int ZoomLogicalPDFPage(ErmReader_RTD *rtd, SDL_Surface *display, double factor)
 {
-	Green_Document *doc = rtd->doc;
+	ErmReader_Document *doc = rtd->doc;
 	double base_scale, old_scale, new_scale, center_x, center_y;
 	double old_page_x, old_page_y, new_fs = doc->finescale * factor;
 	int old_page_w, old_page_h, new_page_w, new_page_h;
@@ -1101,7 +1100,7 @@ static int ZoomLogicalPDFPage(Green_RTD *rtd, SDL_Surface *display, double facto
 /* Logical-coordinate facing-page geometry. The stack preference is kept
  * unchanged across reader rotations: horizontal remains side-by-side and
  * vertical remains top-and-bottom from the user's viewing orientation. */
-static void RenderPageWarning(SDL_Surface *display, Green_Document *doc,
+static void RenderPageWarning(SDL_Surface *display, ErmReader_Document *doc,
 	int page, int x1, int y1, int x2)
 {
 	if (!db_page_has_warnings(doc->doc, page))
@@ -1118,16 +1117,16 @@ static void RenderPageWarning(SDL_Surface *display, Green_Document *doc,
 		char message[256];
 		snprintf(message, sizeof(message),
 			"Page %d contains content that MuPDF could not fully interpret", page + 1);
-		Green_LogMessage(message);
-		fprintf(stderr, "MuGreen2: %s\n", message);
+		ErmReader_LogMessage(message);
+		fprintf(stderr, "ermReader: %s\n", message);
 	}
 }
 
-static int GetLogicalSpreadMetrics(Green_RTD *rtd, SDL_Surface *display,
+static int GetLogicalSpreadMetrics(ErmReader_RTD *rtd, SDL_Surface *display,
     double *scale, int *lp, int *rp, int *lw, int *lh, int *rw, int *rh,
     int *vertical)
 {
-    Green_Document *doc = rtd->doc;
+    ErmReader_Document *doc = rtd->doc;
     double lpage_w, lpage_h, rpage_w, rpage_h, fit_w, fit_h;
     double base_scale;
     int check_lw, check_lh, check_rw, check_rh;
@@ -1155,8 +1154,8 @@ static int GetLogicalSpreadMetrics(Green_RTD *rtd, SDL_Surface *display,
     if (LogicalSpreadOrderReversed(rtd)) {
         int page = *lp; *lp = *rp; *rp = page;
     }
-    Green_PageSize(doc, *lp, &lpage_w, &lpage_h);
-    Green_PageSize(doc, *rp, &rpage_w, &rpage_h);
+    ErmReader_PageSize(doc, *lp, &lpage_w, &lpage_h);
+    ErmReader_PageSize(doc, *rp, &rpage_w, &rpage_h);
     if (*vertical) {
         fit_w = lpage_w > rpage_w ? lpage_w : rpage_w;
         fit_h = lpage_h + rpage_h;
@@ -1192,10 +1191,10 @@ static int GetLogicalSpreadMetrics(Green_RTD *rtd, SDL_Surface *display,
     return 1;
 }
 
-static int LogicalSpreadPageTurn(Green_RTD *rtd, SDL_Surface *display,
+static int LogicalSpreadPageTurn(ErmReader_RTD *rtd, SDL_Surface *display,
     int page_delta)
 {
-    Green_Document *doc = rtd->doc;
+    ErmReader_Document *doc = rtd->doc;
     int lp, rp, lw, lh, rw, rh, vertical, spread_w, spread_h;
     int lx, ly, rx, ry, target_x, target_y, target_w;
     int max_x, max_y, choose_left;
@@ -1212,7 +1211,7 @@ static int LogicalSpreadPageTurn(Green_RTD *rtd, SDL_Surface *display,
     }
     target_page = page_delta > 0 ? current_end + 1 : current_start - 1;
     if (target_page < 0 || target_page >= doc->page_count
-        || !Green_GotoPage(doc, target_page, true)) return 0;
+        || !ErmReader_GotoPage(doc, target_page, true)) return 0;
     if (!GetLogicalSpreadMetrics(rtd, display, &scale, &lp, &rp,
         &lw, &lh, &rw, &rh, &vertical)) {
         int page_w, page_h;
@@ -1275,9 +1274,9 @@ static int LogicalSpreadPageTurn(Green_RTD *rtd, SDL_Surface *display,
     return 1;
 }
 
-static int ScrollLogicalPDFSpread(Green_RTD *rtd, SDL_Surface *display, Uint8 button, int allow_page_turn)
+static int ScrollLogicalPDFSpread(ErmReader_RTD *rtd, SDL_Surface *display, Uint8 button, int allow_page_turn)
 {
-    Green_Document *doc = rtd->doc;
+    ErmReader_Document *doc = rtd->doc;
     int lp, rp, lw, lh, rw, rh, vertical, spread_w, spread_h;
     int dx = 0, dy = 0, logical_dx, logical_dy, max_x, max_y, step;
     int old_x, old_y, proposed_x, proposed_y;
@@ -1317,9 +1316,9 @@ static int ScrollLogicalPDFSpread(Green_RTD *rtd, SDL_Surface *display, Uint8 bu
     return doc->xoffset != old_x || doc->yoffset != old_y;
 }
 
-static int ZoomLogicalPDFSpread(Green_RTD *rtd, SDL_Surface *display, double factor)
+static int ZoomLogicalPDFSpread(ErmReader_RTD *rtd, SDL_Surface *display, double factor)
 {
-    Green_Document *doc = rtd->doc;
+    ErmReader_Document *doc = rtd->doc;
     int lp, rp, lw, lh, rw, rh, vertical, old_w, old_h, new_w, new_h, max_x, max_y;
     double scale, old_scale, old_fs = doc->finescale, anchor_x, anchor_y;
     int old_x = doc->xoffset, old_y = doc->yoffset;
@@ -1360,7 +1359,7 @@ static int ZoomLogicalPDFSpread(Green_RTD *rtd, SDL_Surface *display, double fac
 }
 
 /* Render an unmodified page crop into the logical document framebuffer. */
-static int RenderLogicalPageRegion(Green_RTD *rtd, SDL_Surface *display,
+static int RenderLogicalPageRegion(ErmReader_RTD *rtd, SDL_Surface *display,
     int page, int page_w, int page_h, double scale,
     int local_x, int local_y, int width, int height, int dst_x, int dst_y)
 {
@@ -1371,7 +1370,7 @@ static int RenderLogicalPageRegion(Green_RTD *rtd, SDL_Surface *display,
         DstPixel(display, dst_x, dst_y), display->pitch);
 }
 
-static void RenderLogicalSpreadPage(Green_RTD *rtd, SDL_Surface *display,
+static void RenderLogicalSpreadPage(ErmReader_RTD *rtd, SDL_Surface *display,
     int page, int px, int py, int pw, int ph, double scale, int *failed_page)
 {
     int x1 = px < 0 ? 0 : px, y1 = py < 0 ? 0 : py;
@@ -1398,18 +1397,18 @@ static void RenderLogicalSpreadPage(Green_RTD *rtd, SDL_Surface *display,
         DrawString(display, x1 + 8, y1 + 30, error,
             SDL_MapRGB(display->format, 0xE0, 0xE0, 0xE0));
         SDL_SetClipRect(display, NULL);
-        fprintf(stderr, "MuGreen2: logical spread rendering failed on page %d: %s\n",
+        fprintf(stderr, "ermReader: logical spread rendering failed on page %d: %s\n",
             page + 1, error);
         if (*failed_page < 0) *failed_page = page;
     }
 }
 
-static int RenderLogicalPDFSpread(Green_RTD *rtd, SDL_Surface *display,
+static int RenderLogicalPDFSpread(ErmReader_RTD *rtd, SDL_Surface *display,
     int *failed_page)
 {
     int lp, rp, lw, lh, rw, rh, vertical, spread_w, spread_h, ox, oy;
     double scale;
-    Green_Document *doc = rtd->doc;
+    ErmReader_Document *doc = rtd->doc;
     if (!GetLogicalSpreadMetrics(rtd, display, &scale, &lp, &rp,
         &lw, &lh, &rw, &rh, &vertical))
         return 0;
@@ -1437,9 +1436,9 @@ static int RenderLogicalPDFSpread(Green_RTD *rtd, SDL_Surface *display,
     return 1;
 }
 
-static int RenderLogicalPDFPage(Green_RTD *rtd, SDL_Surface *display, int *failed_page)
+static int RenderLogicalPDFPage(ErmReader_RTD *rtd, SDL_Surface *display, int *failed_page)
 {
-	Green_Document *doc = rtd->doc;
+	ErmReader_Document *doc = rtd->doc;
 	double scale;
 	int page_w, page_h, page_x, page_y, x1, y1, x2, y2, offset_x, offset_y;
 	const char *error = NULL;
@@ -1491,7 +1490,7 @@ render_error:
 			SDL_SetClipRect(display, &failed);
 			DrawString(display, 8, 30, error, SDL_MapRGB(display->format, 0xE0, 0xE0, 0xE0));
 			SDL_SetClipRect(display, NULL);
-			fprintf(stderr, "MuGreen2: PDF rendering failed on page %d: %s\n",
+			fprintf(stderr, "ermReader: PDF rendering failed on page %d: %s\n",
 				doc->page_cur + 1, error);
 		}
 		if (*failed_page < 0) *failed_page = doc->page_cur;
@@ -1524,8 +1523,8 @@ static void RenderActionMessage(SDL_Surface *display)
 	SDL_SetClipRect(display, NULL);
 }
 
-static void RenderLogicalPageIndicator(SDL_Surface *display, Green_RTD *rtd,
-	Green_Document *doc)
+static void RenderLogicalPageIndicator(SDL_Surface *display, ErmReader_RTD *rtd,
+	ErmReader_Document *doc)
 {
 	char label[64];
 	int first = doc->page_cur, last = first, box_w;
@@ -1556,13 +1555,13 @@ static void RenderLogicalPageIndicator(SDL_Surface *display, Green_RTD *rtd,
 
 /* Reflowable formats such as EPUB must be paginated for the current
  * logical display size. MuPDF dimensions and font size are expressed in points. */
-static int LayoutDocumentForViewport(Green_RTD *rtd, SDL_Surface *display)
+static int LayoutDocumentForViewport(ErmReader_RTD *rtd, SDL_Surface *display)
 {
-	Green_Document *doc;
+	ErmReader_Document *doc;
 	float layout_w, layout_h;
 	int page, count;
 
-	if (!Green_IsDocValid(rtd) || !display)
+	if (!ErmReader_IsDocValid(rtd) || !display)
 		return 0;
 	doc = rtd->doc;
 	layout_w = display->w * 0.75f;
@@ -1578,7 +1577,7 @@ static int LayoutDocumentForViewport(Green_RTD *rtd, SDL_Surface *display)
 	count = db_layout(doc->doc, &page, layout_w, layout_h, 12.0f);
 	if (count < 0)
 	{
-		fprintf(stderr, "MuGreen2: document layout failed: %s\n",
+		fprintf(stderr, "ermReader: document layout failed: %s\n",
 			db_error_message(doc->doc));
 		return -1;
 	}
@@ -1608,9 +1607,9 @@ static int LayoutDocumentForViewport(Green_RTD *rtd, SDL_Surface *display)
 	return 0;
 }
 
-static int	Render( Green_RTD *rtd, int *failed_page )
+static int	Render( ErmReader_RTD *rtd, int *failed_page )
 {
-	Green_Document *doc;
+	ErmReader_Document *doc;
 	SDL_Surface *display;
 	SDL_Rect rect;
 	int rotation;
@@ -1621,7 +1620,7 @@ static int	Render( Green_RTD *rtd, int *failed_page )
 	if (!display)
 		return -1;
 
-	if (Green_IsDocValid(rtd))
+	if (ErmReader_IsDocValid(rtd))
 	{
 		doc = rtd->doc;
 		rotation = doc->rotation & 3;
@@ -1632,7 +1631,7 @@ static int	Render( Green_RTD *rtd, int *failed_page )
 				|| CreateFramebuffer(((rotation + g_display_rotation) & 1) ? oh : ow,
 					((rotation + g_display_rotation) & 1) ? ow : oh) != 0)
 			{
-				fprintf(stderr, "MuGreen2: logical framebuffer resize failed: %s\n",
+				fprintf(stderr, "ermReader: logical framebuffer resize failed: %s\n",
 					SDL_GetError());
 				*failed_page = doc->page_cur;
 				return -1;
@@ -1665,7 +1664,7 @@ static int	Render( Green_RTD *rtd, int *failed_page )
 				rtd->c_background.r, rtd->c_background.g, rtd->c_background.b));
 	}
 
-	if (Green_IsDocValid(rtd) && g_page_indicator_pending)
+	if (ErmReader_IsDocValid(rtd) && g_page_indicator_pending)
 	{
 		g_page_indicator_until = SDL_GetTicks() + PAGE_INDICATOR_DURATION_MS;
 		g_page_indicator_pending = 0;
@@ -1674,10 +1673,10 @@ static int	Render( Green_RTD *rtd, int *failed_page )
 	{
 		SDL_FillRect(g_overlay_fb, NULL,
 			SDL_MapRGBA(g_overlay_fb->format, 0, 0, 0, 0));
-		if (Green_IsDocValid(rtd))
+		if (ErmReader_IsDocValid(rtd))
 			RenderTOC(g_overlay_fb, rtd);
 		RenderHelp(g_overlay_fb);
-		if (Green_IsDocValid(rtd) && g_state == NORMAL
+		if (ErmReader_IsDocValid(rtd) && g_state == NORMAL
 			&& g_page_indicator_until
 			&& !SDL_TICKS_PASSED(SDL_GetTicks(), g_page_indicator_until))
 			RenderLogicalPageIndicator(g_overlay_fb, rtd, rtd->doc);
@@ -1689,23 +1688,23 @@ static int	Render( Green_RTD *rtd, int *failed_page )
 	return *failed_page >= 0 ? -1 : 0;
 }
 
-static void	CloseCurrentFile( Green_RTD *rtd, unsigned short *flags )
+static void	CloseCurrentFile( ErmReader_RTD *rtd, unsigned short *flags )
 {
-	if (Green_IsDocValid( rtd))
-		Green_Close( rtd );
+	if (ErmReader_IsDocValid( rtd))
+		ErmReader_Close( rtd );
 
 	/* There is exactly one document: closing it exits the reader. */
 	*flags |= FLAG_QUIT;
 	*flags &= ~FLAG_RENDER;
 }
 
-static void SetLogicalPageStart(Green_RTD *rtd, SDL_Surface *display);
+static void SetLogicalPageStart(ErmReader_RTD *rtd, SDL_Surface *display);
 
 /* Reset the viewport to the physical reading edge after changing reading
  * direction. The selected logical offset axis depends on reader rotation. */
-static void SetLogicalPageStart(Green_RTD *rtd, SDL_Surface *display)
+static void SetLogicalPageStart(ErmReader_RTD *rtd, SDL_Surface *display)
 {
-	Green_Document *doc = rtd->doc;
+	ErmReader_Document *doc = rtd->doc;
 	int page_w, page_h, max_x, max_y;
 	double scale;
 	int rotation = doc->rotation & 3;
@@ -1743,7 +1742,7 @@ static void SetLogicalPageStart(Green_RTD *rtd, SDL_Surface *display)
 /* Scroll in screen directions and change pages at the corresponding edges. */
 
 
-static void SkipPages(Green_Document *doc, Green_RTD *rtd, int delta,
+static void SkipPages(ErmReader_Document *doc, ErmReader_RTD *rtd, int delta,
 	unsigned short *flags)
 {
 	int page, max_x, max_y;
@@ -1753,7 +1752,7 @@ static void SkipPages(Green_Document *doc, Green_RTD *rtd, int delta,
 	page = doc->page_cur + (rtd->right_to_left ? -delta : delta);
 	if (page < 0) page = 0;
 	else if (page >= doc->page_count) page = doc->page_count - 1;
-	if (page == doc->page_cur || !Green_GotoPage(doc, page, false))
+	if (page == doc->page_cur || !ErmReader_GotoPage(doc, page, false))
 		return;
 
 	if (rtd->side_by_side && doc->page_count > 1)
@@ -1903,7 +1902,7 @@ static void RenderHelpContent(SDL_Surface *display)
 			|| !strncmp( line, "Game controller controls", 24 )
 			|| !strncmp( line, "Hotkey shortcuts", 16 )
 			|| !strcmp( line, "Optional / unbound (NULL)" )
-			|| !strcmp( line, "About MuGreen2" ))
+			|| !strcmp( line, "About ermReader" ))
 			DrawString( display, x0, y, line, title_col );
 		else
 			DrawString( display, x0, y, line, text_col );
@@ -1939,7 +1938,7 @@ static RState HelpInput(Uint8 button, unsigned short *flags)
 	return HELP;
 }
 
-static RState	OpenTOCPanel( Green_RTD *rtd, unsigned short *flags )
+static RState	OpenTOCPanel( ErmReader_RTD *rtd, unsigned short *flags )
 {
 	ListNavStop();
 	/* Start / o: toggle TOC */
@@ -1950,7 +1949,7 @@ static RState	OpenTOCPanel( Green_RTD *rtd, unsigned short *flags )
 		return NORMAL;
 	}
 	
-	if (!Green_IsDocValid( rtd))
+	if (!ErmReader_IsDocValid( rtd))
 		return NORMAL;
 	
 	g_help_active = false;
@@ -1960,9 +1959,9 @@ static RState	OpenTOCPanel( Green_RTD *rtd, unsigned short *flags )
 	return TOC;
 }
 
-static RState NormalInput(Green_RTD *rtd, Uint8 button, unsigned short *flags, int allow_page_turn)
+static RState NormalInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags, int allow_page_turn)
 {
-	Green_Document *doc = Green_IsDocValid(rtd) ? rtd->doc : NULL;
+	ErmReader_Document *doc = ErmReader_IsDocValid(rtd) ? rtd->doc : NULL;
 	SDL_Surface *display = DrawSurface();
 
 	if (!doc)
@@ -1999,7 +1998,7 @@ static RState NormalInput(Green_RTD *rtd, Uint8 button, unsigned short *flags, i
 				if (LogicalSpreadPageTurn(rtd, display, page_delta))
 					*flags |= FLAG_RENDER;
 			}
-			else if (page_delta && Green_GotoPage(doc,
+			else if (page_delta && ErmReader_GotoPage(doc,
 				doc->page_cur + page_delta, true))
 				*flags |= FLAG_RENDER;
 			break;
@@ -2013,9 +2012,9 @@ static RState NormalInput(Green_RTD *rtd, Uint8 button, unsigned short *flags, i
 }
 
 /* Apply Select+button shortcuts directly from controller input. */
-static void SelectChord(Green_RTD *rtd, Uint8 button, unsigned short *flags)
+static void SelectChord(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags)
 {
-	Green_Document *doc = Green_IsDocValid(rtd) ? rtd->doc : NULL;
+	ErmReader_Document *doc = ErmReader_IsDocValid(rtd) ? rtd->doc : NULL;
 	SDL_Surface *display = DrawSurface();
 
 	switch (button)
@@ -2023,7 +2022,7 @@ static void SelectChord(Green_RTD *rtd, Uint8 button, unsigned short *flags)
 		case SDL_CONTROLLER_BUTTON_B:
 			rtd->night = !rtd->night;
 			ShowActionMessage(rtd->night ? "Night mode ON" : "Night mode OFF");
-			Green_SaveSettings(rtd);
+			ErmReader_SaveSettings(rtd);
 			*flags |= FLAG_RENDER;
 			break;
 		case SDL_CONTROLLER_BUTTON_X:
@@ -2032,7 +2031,7 @@ static void SelectChord(Green_RTD *rtd, Uint8 button, unsigned short *flags)
 				doc->xoffset = doc->yoffset = 0;
 			ShowActionMessage(rtd->cover_page_offset
 				? "Cover-page offset ON" : "Cover-page offset OFF");
-			Green_SaveSettings(rtd);
+			ErmReader_SaveSettings(rtd);
 			*flags |= FLAG_RENDER;
 			break;
 		case SDL_CONTROLLER_BUTTON_DPAD_LEFT:
@@ -2040,10 +2039,10 @@ static void SelectChord(Green_RTD *rtd, Uint8 button, unsigned short *flags)
 			if (doc)
 			{
 				if (button == SDL_CONTROLLER_BUTTON_DPAD_LEFT) {
-					Green_RotateRight(doc);
+					ErmReader_RotateRight(doc);
 					ShowActionMessage("Rotate +90");
 				} else {
-					Green_RotateLeft(doc);
+					ErmReader_RotateLeft(doc);
 					ShowActionMessage("Rotate -90");
 				}
 				doc->xoffset = doc->yoffset = 0;
@@ -2058,7 +2057,7 @@ static void SelectChord(Green_RTD *rtd, Uint8 button, unsigned short *flags)
 				doc->xoffset = doc->yoffset = 0;
 				if (LayoutDocumentForViewport(rtd, display))
 					*flags |= FLAG_QUIT;
-				Green_SaveSettings(rtd);
+				ErmReader_SaveSettings(rtd);
 				*flags |= FLAG_RENDER;
 			}
 			break;
@@ -2072,7 +2071,7 @@ static void SelectChord(Green_RTD *rtd, Uint8 button, unsigned short *flags)
 				else
 					SetLogicalPageStart(rtd, display);
 			}
-			Green_SaveSettings(rtd);
+			ErmReader_SaveSettings(rtd);
 			*flags |= FLAG_RENDER;
 			break;
 		case SDL_CONTROLLER_BUTTON_LEFTSHOULDER:
@@ -2083,7 +2082,7 @@ static void SelectChord(Green_RTD *rtd, Uint8 button, unsigned short *flags)
 				if (LayoutDocumentForViewport(rtd, display))
 					*flags |= FLAG_QUIT;
 			}
-			Green_SaveSettings(rtd);
+			ErmReader_SaveSettings(rtd);
 			*flags |= FLAG_RENDER;
 			break;
 		default:
@@ -2109,7 +2108,7 @@ static SDL_GameController *OpenFirstController( void )
 	return NULL;
 }
 
-static bool DocumentStateEqual( const Green_Document *a, const Green_Document *b )
+static bool DocumentStateEqual( const ErmReader_Document *a, const ErmReader_Document *b )
 {
 	return a->page_cur == b->page_cur && a->xoffset == b->xoffset
 		&& a->yoffset == b->yoffset && a->rotation == b->rotation
@@ -2117,14 +2116,14 @@ static bool DocumentStateEqual( const Green_Document *a, const Green_Document *b
 		&& a->finescale == b->finescale;
 }
 
-int	Green_SDL_Main( Green_RTD *rtd )
+int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 {
 	SDL_GameController	*controller = NULL;
 	SDL_Surface	*display;
 	SDL_Event	event;
 	unsigned short	flags = FLAG_RENDER;
 	unsigned char	event_count;
-	Green_Document state_snapshot;
+	ErmReader_Document state_snapshot;
 	bool state_dirty = false;
 	Uint32 state_save_at = 0;
 	int exit_status = 0;
@@ -2132,7 +2131,7 @@ int	Green_SDL_Main( Green_RTD *rtd )
 	if (SDL_Init( SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER ))
 	{
 		fprintf( stderr, "SDL_Init failed: %s\n", SDL_GetError() );
-		return GREEN_EXIT_SDL_INIT;
+		return ERMREADER_EXIT_SDL_INIT;
 	}
 	
 	/* Open a recognized SDL GameController; hot-plug is also supported below. */
@@ -2148,9 +2147,9 @@ int	Green_SDL_Main( Green_RTD *rtd )
 		SDL_DisplayMode dm;
 
 		g_display_rotation = rtd->display_rotation & 3;
-		g_reader_rotation = Green_IsDocValid(rtd) ? (rtd->doc->rotation & 3) : 0;
-		fprintf(stderr, "MuGreen2: logical rendering pipeline active\n");
-		if (rtd->flags & GREEN_FULLSCREEN)
+		g_reader_rotation = ErmReader_IsDocValid(rtd) ? (rtd->doc->rotation & 3) : 0;
+		fprintf(stderr, "ermReader: logical rendering pipeline active\n");
+		if (rtd->flags & ERMREADER_FULLSCREEN)
 			wflags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
 		if (SDL_GetDesktopDisplayMode( 0, &dm ) == 0)
 		{
@@ -2164,7 +2163,7 @@ int	Green_SDL_Main( Green_RTD *rtd )
 		}
 		
 		SDL_SetHint( SDL_HINT_RENDER_SCALE_QUALITY, "0" );
-		g_window = SDL_CreateWindow( "MuGreen2 - the PDF reader", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, ww, wh, wflags );
+		g_window = SDL_CreateWindow( "ermReader - the PDF reader", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, ww, wh, wflags );
 		g_renderer = g_window ? SDL_CreateRenderer( g_window, -1, 0 ) : NULL;
 		if (g_renderer)
 		{
@@ -2184,23 +2183,23 @@ int	Green_SDL_Main( Green_RTD *rtd )
 			fprintf( stderr, "SDL display setup failed: %s\n", SDL_GetError() );
 			if (controller) SDL_GameControllerClose( controller );
 			SDL_Quit();
-			return GREEN_EXIT_DISPLAY;
+			return ERMREADER_EXIT_DISPLAY;
 		}
 		display = DrawSurface();
 	}
 
 	if (LayoutDocumentForViewport(rtd, display))
 	{
-		fprintf(stderr, "MuGreen2: initial document layout failed\n");
+		fprintf(stderr, "ermReader: initial document layout failed\n");
 		if (controller) SDL_GameControllerClose(controller);
 		DestroyFramebuffer();
 		if (g_renderer) SDL_DestroyRenderer(g_renderer);
 		if (g_window) SDL_DestroyWindow(g_window);
 		SDL_Quit();
-		return GREEN_EXIT_RENDER;
+		return ERMREADER_EXIT_RENDER;
 	}
 	
-	if (Green_IsDocValid( rtd))
+	if (ErmReader_IsDocValid( rtd))
 	{
 		state_snapshot = *rtd->doc;
 		g_page_indicator_page = rtd->doc->page_cur;
@@ -2212,7 +2211,7 @@ int	Green_SDL_Main( Green_RTD *rtd )
 	{
 		if ((flags & FLAG_QUIT))
 			break;
-		if (Green_IsDocValid( rtd) && !DocumentStateEqual( &state_snapshot, rtd->doc ))
+		if (ErmReader_IsDocValid( rtd) && !DocumentStateEqual( &state_snapshot, rtd->doc ))
 		{
 			state_snapshot = *rtd->doc;
 			state_dirty = true;
@@ -2222,8 +2221,8 @@ int	Green_SDL_Main( Green_RTD *rtd )
 		 * idle. Continuous SDL input must not starve state saving or navigation. */
 		if (state_dirty && SDL_TICKS_PASSED( SDL_GetTicks(), state_save_at ))
 		{
-			if (Green_IsDocValid( rtd))
-				Green_SaveDocumentState( rtd->doc );
+			if (ErmReader_IsDocValid( rtd))
+				ErmReader_SaveDocumentState( rtd->doc );
 			state_dirty = false;
 		}
 		if (g_list_nav_dir && SDL_TICKS_PASSED(SDL_GetTicks(), g_list_nav_next))
@@ -2250,7 +2249,7 @@ int	Green_SDL_Main( Green_RTD *rtd )
 			g_action_message[0] = '\0';
 			if (g_state == NORMAL) flags |= FLAG_RENDER;
 		}
-		if (Green_IsDocValid(rtd) && rtd->doc->page_cur != g_page_indicator_page)
+		if (ErmReader_IsDocValid(rtd) && rtd->doc->page_cur != g_page_indicator_page)
 		{
 			g_page_indicator_page = rtd->doc->page_cur;
 			g_page_indicator_pending = 1;
@@ -2279,12 +2278,12 @@ int	Green_SDL_Main( Green_RTD *rtd )
 					}
 					else if (failed_page + 1 < rtd->doc->page_count) rtd->doc->page_cur = failed_page + 1;
 					else if (failed_page > 0) rtd->doc->page_cur = failed_page - 1;
-					Green_SaveDocumentState(rtd->doc);
-					exit_status = GREEN_EXIT_RENDER;
+					ErmReader_SaveDocumentState(rtd->doc);
+					exit_status = ERMREADER_EXIT_RENDER;
 					flags |= FLAG_QUIT;
 					continue;
 				}
-				fprintf(stderr, "MuGreen2: page %d is incomplete; showing an error placeholder.\n", failed_page + 1);
+				fprintf(stderr, "ermReader: page %d is incomplete; showing an error placeholder.\n", failed_page + 1);
 			}
 			/* Render may recreate the logical framebuffer after a reader rotation. */
 			display = DrawSurface();
@@ -2319,8 +2318,8 @@ int	Green_SDL_Main( Green_RTD *rtd )
 			}
 			else if (!SDL_WaitEvent(&event))
 		{
-				fprintf( stderr, "MuGreen2: SDL event wait failed: %s\n", SDL_GetError() );
-				exit_status = GREEN_EXIT_EVENT;
+				fprintf( stderr, "ermReader: SDL event wait failed: %s\n", SDL_GetError() );
+				exit_status = ERMREADER_EXIT_EVENT;
 				flags |= FLAG_QUIT;
 				continue;
 			}
@@ -2409,9 +2408,9 @@ int	Green_SDL_Main( Green_RTD *rtd )
 						ListNavStop();
 					else if (button == SDL_CONTROLLER_BUTTON_X && g_y_held)
 					{
-						if (g_state == NORMAL && Green_IsDocValid( rtd ))
+						if (g_state == NORMAL && ErmReader_IsDocValid( rtd ))
 						{
-							Green_Document *doc = rtd->doc;
+							ErmReader_Document *doc = rtd->doc;
 							if (rtd->side_by_side && doc->page_count > 1) {
 								if (ZoomLogicalPDFSpread(rtd, display, 1.0 / rtd->zoomstep)) flags |= FLAG_RENDER;
 							} else if (ZoomLogicalPDFPage(rtd, display, 1.0 / rtd->zoomstep)) flags |= FLAG_RENDER;
@@ -2420,9 +2419,9 @@ int	Green_SDL_Main( Green_RTD *rtd )
 					}
 					else if (button == SDL_CONTROLLER_BUTTON_Y && g_x_held)
 					{
-						if (g_state == NORMAL && Green_IsDocValid( rtd ))
+						if (g_state == NORMAL && ErmReader_IsDocValid( rtd ))
 						{
-							Green_Document *doc = rtd->doc;
+							ErmReader_Document *doc = rtd->doc;
 							if (rtd->side_by_side && doc->page_count > 1) {
 								if (ZoomLogicalPDFSpread(rtd, display, rtd->zoomstep)) flags |= FLAG_RENDER;
 							} else if (ZoomLogicalPDFPage(rtd, display, rtd->zoomstep)) flags |= FLAG_RENDER;
@@ -2437,7 +2436,7 @@ int	Green_SDL_Main( Green_RTD *rtd )
 						bool left = event.caxis.axis == SDL_CONTROLLER_AXIS_TRIGGERLEFT;
 						bool *held = left ? &g_l2_held : &g_r2_held;
 						bool down = event.caxis.value > 16000;
-						if (down && !*held && !g_select_button_held && g_state == NORMAL && Green_IsDocValid( rtd ))
+						if (down && !*held && !g_select_button_held && g_state == NORMAL && ErmReader_IsDocValid( rtd ))
 							SkipPages(rtd->doc, rtd, left ? -10 : 10, &flags);
 						*held = down;
 					}
@@ -2464,15 +2463,15 @@ int	Green_SDL_Main( Green_RTD *rtd )
 						{
 							if (CreateFramebuffer(logical_w, logical_h))
 							{
-								fprintf( stderr, "MuGreen2: resize failed: %s\n", SDL_GetError() );
-								exit_status = GREEN_EXIT_RESIZE;
+								fprintf( stderr, "ermReader: resize failed: %s\n", SDL_GetError() );
+								exit_status = ERMREADER_EXIT_RESIZE;
 								flags |= FLAG_QUIT;
 								break;
 							}
 							display = DrawSurface();
 							if (LayoutDocumentForViewport(rtd, display))
 							{
-								exit_status = GREEN_EXIT_RENDER;
+								exit_status = ERMREADER_EXIT_RENDER;
 								flags |= FLAG_QUIT;
 								break;
 							}
@@ -2494,7 +2493,7 @@ int	Green_SDL_Main( Green_RTD *rtd )
 		
 	}	while (!(flags&FLAG_QUIT));
 	
-	Green_SaveAllLastPages( rtd );
+	ErmReader_SaveAllLastPages( rtd );
 	if (controller) SDL_GameControllerClose( controller );
 	DestroyFramebuffer();
 	if (g_renderer)

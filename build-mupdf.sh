@@ -112,7 +112,7 @@ case "$MUPDF_VER" in
        ! grep -q 'archive_read_support_format_all(arch->archive)' source/fitz/unlibarchive.c; then
    echo "MuPDF libarchive format limitation already applied."
   else
-   echo "Cannot safely apply the MuGreen2 libarchive format patch to this MuPDF source tree." >&2
+   echo "Cannot safely apply the ermReader libarchive format patch to this MuPDF source tree." >&2
    exit 1
   fi
   ;;

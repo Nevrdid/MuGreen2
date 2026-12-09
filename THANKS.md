@@ -1,6 +1,6 @@
 # Acknowledgements
 
-MuGreen2 builds on the work of the original **Green** PDF reader and the **MuPDF** rendering library.
+ermReader builds on the work of the original **Green** PDF reader and the **MuPDF** rendering library.
 
 ## Green
 

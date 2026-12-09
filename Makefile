@@ -1,4 +1,4 @@
-# Build MuGreen2 for AArch64, 32-bit ARM hard-float, or the native host.
+# Build ermReader for AArch64, 32-bit ARM hard-float, or the native host.
 ARCH ?= aarch64
 
 ifeq ($(ARCH),aarch64)
@@ -51,30 +51,30 @@ SYSROOT_FLAG := $(if $(strip $(SYSROOT)),--sysroot=$(SYSROOT),)
 SYSROOT_LIBDIR := $(if $(strip $(SYSROOT)),-L$(SYSROOT)/usr/lib,)
 SDL2_CFLAGS ?= $(shell $(SDL2_CONFIG) --cflags)
 SDL2_LIBS ?= $(shell $(SDL2_CONFIG) --libs)
-CFLAGS := -O2 -Wall -DMUGREEN2_VERSION='"$(VERSION)"' $(ARCHFLAGS) -flto -ffunction-sections -fdata-sections -D_REENTRANT -I. -I$(MUPDF)/include -I$(LIBARCHIVE)/include $(SDL2_CFLAGS)
+CFLAGS := -O2 -Wall -DERMREADER_VERSION='"$(VERSION)"' $(ARCHFLAGS) -flto -ffunction-sections -fdata-sections -D_REENTRANT -I. -I$(MUPDF)/include -I$(LIBARCHIVE)/include $(SDL2_CFLAGS)
 LDFLAGS := $(ARCHFLAGS) -flto -Wl,--gc-sections -L$(MUPDF)/lib -L$(LIBARCHIVE)/lib $(SYSROOT_LIBDIR)
 LIBS := -lmupdf -lmupdf-third $(SDL2_LIBS) -larchive -lstdc++ -lm
-OBJS := main.o green.o sdl.o document_backend.o font_catalog.o
+OBJS := main.o ermreader.o sdl.o document_backend.o font_catalog.o
 
-all: mugreen2
+all: ermreader
 
-mugreen2: $(OBJS)
+ermreader: $(OBJS)
 	$(CC) $(SYSROOT_FLAG) $(LDFLAGS) $^ $(LIBS) -o $@
 	$(STRIP_CMD) $@
 
-main.o: main.c green.h document_backend.h
+main.o: main.c ermreader.h document_backend.h
 
 font_catalog.o: font_catalog.c font_catalog.h
 	$(CC) $(SYSROOT_FLAG) $(CFLAGS) -c $< -o $@
 
-%.o: %.c green.h document_backend.h
+%.o: %.c ermreader.h document_backend.h
 	$(CC) $(SYSROOT_FLAG) $(CFLAGS) -c $< -o $@
 
-install: mugreen2
+install: ermreader
 	install -d "$(DESTDIR)$(PREFIX)/bin"
-	install -m 755 mugreen2 "$(DESTDIR)$(PREFIX)/bin/mugreen2"
+	install -m 755 ermreader "$(DESTDIR)$(PREFIX)/bin/ermreader"
 
 clean:
-	rm -f mugreen2 $(OBJS)
+	rm -f ermreader $(OBJS)
 
 .PHONY: all install clean

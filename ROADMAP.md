@@ -1,4 +1,4 @@
-# MuGreen2 Roadmap
+# ermReader Roadmap
 
 This file describes work that is still ahead. Completed features and implementation history do not belong here; user-facing behaviour and build instructions belong in the [README](README.md). Outstanding verification is tracked separately in [PENDING_TESTS.md](PENDING_TESTS.md). Keep useful implementation notes and design constraints here while a task remains unfinished. Remove roadmap items when they are completed or no longer planned.
 
@@ -30,7 +30,7 @@ This file describes work that is still ahead. Completed features and implementat
 - Synchronise the selected TOC entry with the currently visible page, and open the TOC at the current section rather than always selecting the first entry. Useful starting points: `BuildTOC` currently resets selection to the first entry, and `OpenTOCPanel` does not currently use `page_cur`. Account for nested entries and the active page's containing section.
 - Add fit-mode cycling (width, height, page) and a direct go-to-page or percentage workflow. The current single fit action is limited; direct navigation would be more useful than repeatedly skipping by a fixed percentage in long documents.
 - Add zoom hold-repeat while preserving Select-modifier detection. X/Y zoom actions currently occur on release; implement a repeat delay/rate while held without mistaking a Select+button chord for a zoom press.
-- Add on-screen feedback that distinguishes no attached controller from an attached joystick without an SDL GameController mapping. Current controller diagnostics are emitted to stderr from `Green_SDL_Main`; controller detection is local there, so the renderer cannot currently show a status message. Also, `SDL_IsGameController` can be false for a physically attached plain joystick.
+- Add on-screen feedback that distinguishes no attached controller from an attached joystick without an SDL GameController mapping. Current controller diagnostics are emitted to stderr from `ErmReader_SDL_Main`; controller detection is local there, so the renderer cannot currently show a status message. Also, `SDL_IsGameController` can be false for a physically attached plain joystick.
 - Keep controller press/release semantics, modifier chords, triggers/axes, and bindings consistent across reading, TOC, and help overlays. Avoid changing a binding in one context without considering the others.
 - Review whether a keyboard fallback or analog-stick panning is worthwhile; both remain optional and unscheduled.
 

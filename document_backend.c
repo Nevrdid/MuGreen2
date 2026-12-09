@@ -1,7 +1,7 @@
-/* MuGreen2 MuPDF document backend.
+/* ermReader MuPDF document backend.
  * SPDX-License-Identifier: AGPL-3.0-only
- * This backend is part of the combined MuGreen2 application; see LICENSE.
- * MuGreen2 backend/interface additions: Copyright (C) 2026 MuGreen2 contributors.
+ * This backend is part of the combined ermReader application; see LICENSE.
+ * ermReader backend/interface additions: Copyright (C) 2026 ermReader contributors.
  */
 /* document_backend.c - see document_backend.h. Tested against the MuPDF 1.2x API; not yet compiled
  * on the target: if a signature differs in your version, the compiler will point at it. */
@@ -17,7 +17,7 @@
 #include <mupdf/fitz.h>
 #include "document_backend.h"
 #include "font_catalog.h"
-#include "green.h"
+#include "ermreader.h"
 
 /* fz_search_page() gained a hit_mark argument around 1.23. Override with -DDB_SEARCH_HAS_MARK=0/1 */
 #ifndef DB_SEARCH_HAS_MARK
@@ -63,24 +63,24 @@ static const char *builtin_css_family(const char *font)
 }
 int db_configure_font_dir(const char *directory)
 {
-    const char *chosen = directory, *env = getenv("MUGREEN2_FONT_DIR");
+    const char *chosen = directory, *env = getenv("ERMREADER_FONT_DIR");
     char fallback[4096]; struct stat st;
     if (!chosen || !*chosen) {
         if (env && *env) chosen = env;
         else {
-            const char *data = Green_GetDataDirectory();
-            if (!data) { free(g_font_dir); g_font_dir=NULL; mugreen2_font_catalog_scan(NULL); return 0; }
+            const char *data = ErmReader_GetDataDirectory();
+            if (!data) { free(g_font_dir); g_font_dir=NULL; ermreader_font_catalog_scan(NULL); return 0; }
             if (snprintf(fallback,sizeof(fallback),"%s/fonts",data)>=(int)sizeof(fallback)) return -1;
             chosen=fallback;
             if (mkdir(chosen,0700) && errno!=EEXIST) {
-                fprintf(stderr,"MuGreen2: warning: cannot create default font directory '%s': %s\n",chosen,strerror(errno));
-                free(g_font_dir); g_font_dir=NULL; mugreen2_font_catalog_scan(NULL); return 0;
+                fprintf(stderr,"ermReader: warning: cannot create default font directory '%s': %s\n",chosen,strerror(errno));
+                free(g_font_dir); g_font_dir=NULL; ermreader_font_catalog_scan(NULL); return 0;
             }
         }
     }
     if (stat(chosen,&st) || !S_ISDIR(st.st_mode) || access(chosen,R_OK|X_OK)) return -1;
     free(g_font_dir); g_font_dir=realpath(chosen,NULL);
-    if (!g_font_dir || mugreen2_font_catalog_scan(g_font_dir)) return -1;
+    if (!g_font_dir || ermreader_font_catalog_scan(g_font_dir)) return -1;
     return 0;
 }
 void db_print_fonts(void)
@@ -92,17 +92,17 @@ void db_print_fonts(void)
     puts("  monospace   Courier (Base-14; URW Nimbus Mono PS equivalent)");
     puts("");
     puts("External font families:");
-    for (i = 0; i < mugreen2_font_catalog_count(); i++) {
-        const char *family = mugreen2_font_catalog_family(i);
+    for (i = 0; i < ermreader_font_catalog_count(); i++) {
+        const char *family = ermreader_font_catalog_family(i);
         int seen = 0, styles[4] = {0,0,0,0};
         for (j = 0; j < i; j++)
-            if (!strcasecmp(mugreen2_font_catalog_family(j), family)) { seen = 1; break; }
+            if (!strcasecmp(ermreader_font_catalog_family(j), family)) { seen = 1; break; }
         if (seen) continue;
-        for (j = 0; j < mugreen2_font_catalog_count(); j++) {
+        for (j = 0; j < ermreader_font_catalog_count(); j++) {
             int bold, italic;
-            if (strcasecmp(mugreen2_font_catalog_family(j), family)) continue;
-            bold = mugreen2_font_catalog_weight(j) >= 600;
-            italic = mugreen2_font_catalog_italic(j);
+            if (strcasecmp(ermreader_font_catalog_family(j), family)) continue;
+            bold = ermreader_font_catalog_weight(j) >= 600;
+            italic = ermreader_font_catalog_italic(j);
             styles[(bold ? 1 : 0) + (italic ? 2 : 0)] = 1;
         }
         printf("  %s\n    Styles:", family);
@@ -112,7 +112,7 @@ void db_print_fonts(void)
         if (styles[3]) printf("%sBold Italic", (styles[0] || styles[1] || styles[2]) ? "," : " ");
         putchar('\n');
     }
-    if (!mugreen2_font_catalog_count()) puts("  (none found)");
+    if (!ermreader_font_catalog_count()) puts("  (none found)");
     puts("");
     puts("Select a built-in alias or family name with -font=<name>.");
     puts("A specific file can also be selected with -font=/path/to/font.ttf");
@@ -124,7 +124,7 @@ int db_configure_font(const char *font)
 {
     char *copy=NULL;
     if(font && *font) {
-        if(builtin_css_family(font) || mugreen2_font_catalog_has_family(font)) copy=strdup(font);
+        if(builtin_css_family(font) || ermreader_font_catalog_has_family(font)) copy=strdup(font);
         else {
             struct stat st; copy=realpath(font,NULL);
             if(!copy || stat(copy,&st) || !S_ISREG(st.st_mode) || access(copy,R_OK)) { free(copy); return -1; }
@@ -168,7 +168,7 @@ static char *font_file_uri(const char *path)
  * styling; MuPDF still supplies glyph fallback for characters it lacks. */
 static void load_user_css(fz_context *ctx)
 {
-	const char *path = getenv("MUGREEN2_USER_CSS");
+	const char *path = getenv("ERMREADER_USER_CSS");
 	FILE *file = NULL;
 	long length = 0;
 	char *user_css = NULL, *font_css = NULL, *combined = NULL, *uri = NULL;
@@ -178,9 +178,9 @@ static void load_user_css(fz_context *ctx)
 	{
 		file = fopen(path, "rb");
 		if (!file)
-			fprintf(stderr, "MuGreen2: cannot open user CSS '%s': %s\n", path, strerror(errno));
+			fprintf(stderr, "ermReader: cannot open user CSS '%s': %s\n", path, strerror(errno));
 		else if (fseek(file, 0, SEEK_END) || (length = ftell(file)) < 0 || length > (1 << 20))
-			fprintf(stderr, "MuGreen2: ignoring invalid or oversized user CSS '%s'\n", path);
+			fprintf(stderr, "ermReader: ignoring invalid or oversized user CSS '%s'\n", path);
 		else
 		{
 			rewind(file);
@@ -189,7 +189,7 @@ static void load_user_css(fz_context *ctx)
 				user_css[length] = 0;
 			else
 			{
-				fprintf(stderr, "MuGreen2: cannot read user CSS '%s'\n", path);
+				fprintf(stderr, "ermReader: cannot read user CSS '%s'\n", path);
 				free(user_css);
 				user_css = NULL;
 				length = 0;
@@ -214,13 +214,13 @@ static void load_user_css(fz_context *ctx)
             int found=0;
             font_css=malloc(cap);
             if(font_css) font_css[0]=0;
-            for(fi=0;font_css && fi<mugreen2_font_catalog_count();fi++) {
-                const char *family=mugreen2_font_catalog_family(fi); char *face_uri; char rule[8192]; int nr;
+            for(fi=0;font_css && fi<ermreader_font_catalog_count();fi++) {
+                const char *family=ermreader_font_catalog_family(fi); char *face_uri; char rule[8192]; int nr;
                 if(strcasecmp(family,g_reading_font)) continue;
                 found=1;
-                face_uri=font_file_uri(mugreen2_font_catalog_path(fi)); if(!face_uri) continue;
+                face_uri=font_file_uri(ermreader_font_catalog_path(fi)); if(!face_uri) continue;
                 nr=snprintf(rule,sizeof(rule),"@font-face { font-family: \"%s\"; src: url(\"%s\"); font-weight: %d; font-style: %s; }\n",
-                    family,face_uri,mugreen2_font_catalog_weight(fi),mugreen2_font_catalog_italic(fi)?"italic":"normal");
+                    family,face_uri,ermreader_font_catalog_weight(fi),ermreader_font_catalog_italic(fi)?"italic":"normal");
                 free(face_uri);
                 if(nr<=0 || (size_t)nr>=sizeof(rule)) continue;
                 if(used+(size_t)nr+96>cap) { size_t next=cap*2+(size_t)nr+96; char *grown=realloc(font_css,next); if(!grown){free(font_css);font_css=NULL;break;} font_css=grown;cap=next; }
@@ -231,8 +231,8 @@ static void load_user_css(fz_context *ctx)
                 if (uri) {
                     char rule[8192];
                     int nr = snprintf(rule, sizeof(rule),
-                        "@font-face { font-family: \"MuGreen2Selected\"; src: url(\"%s\"); font-weight: normal; font-style: normal; }\n"
-                        "* { font-family: \"MuGreen2Selected\" !important; }\n", uri);
+                        "@font-face { font-family: \"ermReaderSelected\"; src: url(\"%s\"); font-weight: normal; font-style: normal; }\n"
+                        "* { font-family: \"ermReaderSelected\" !important; }\n", uri);
                     if (nr > 0 && (size_t)nr < sizeof(rule)) {
                         if (used + (size_t)nr + 1 > cap) {
                             char *grown = realloc(font_css, used + (size_t)nr + 1);
@@ -248,7 +248,7 @@ static void load_user_css(fz_context *ctx)
             }
         }
 		if (!font_css)
-			fprintf(stderr, "MuGreen2: could not construct selected font stylesheet\n");
+			fprintf(stderr, "ermReader: could not construct selected font stylesheet\n");
 	}
 	if (user_css || font_css)
 	{
@@ -273,10 +273,10 @@ static void load_user_css(fz_context *ctx)
 			fz_try(ctx)
 				fz_set_user_css(ctx, combined);
 			fz_catch(ctx)
-				fprintf(stderr, "MuGreen2: cannot apply user/reading font CSS: %s\n", fz_caught_message(ctx));
+				fprintf(stderr, "ermReader: cannot apply user/reading font CSS: %s\n", fz_caught_message(ctx));
 		}
 		else
-			fprintf(stderr, "MuGreen2: out of memory combining user CSS and reading font\n");
+			fprintf(stderr, "ermReader: out of memory combining user CSS and reading font\n");
 	}
 	free(user_css);
 	free(font_css);

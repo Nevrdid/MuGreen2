@@ -1139,18 +1139,34 @@ static int LogicalSpreadOrderReversed(ErmReader_RTD *rtd)
     return !rtd->spread_vertical && rtd->right_to_left;
 }
 
+/* L1/R1 and L2/R2 have their own rotation/RTL progression rules.
+ * The D-pad is already mapped to logical reader directions before page turns. */
+static int LogicalShoulderPageDelta(ErmReader_RTD *rtd, int left, int count)
+{
+	int rotation = rtd->doc->rotation & 3;
+	int delta = left ? -count : count;
+
+	/* L/R swap at 90 and 180 degrees. RTL reverses them only at 0 and 180. */
+	if (rotation == 1 || rotation == 2)
+		delta = -delta;
+	if (rtd->right_to_left && (rotation == 0 || rotation == 2))
+		delta = -delta;
+	return delta;
+}
+
 static int LogicalPDFPageDelta(ErmReader_RTD *rtd, Uint8 button)
 {
-	ErmReader_Document *doc = rtd->doc;
 	int page_delta;
 
 	switch (button) {
 		case SDL_CONTROLLER_BUTTON_LEFTSHOULDER:
+			return LogicalShoulderPageDelta(rtd, 1, 1);
+		case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER:
+			return LogicalShoulderPageDelta(rtd, 0, 1);
 		case SDL_CONTROLLER_BUTTON_DPAD_LEFT:
 		case SDL_CONTROLLER_BUTTON_DPAD_UP:
 			page_delta = -1;
 			break;
-		case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER:
 		case SDL_CONTROLLER_BUTTON_DPAD_RIGHT:
 		case SDL_CONTROLLER_BUTTON_DPAD_DOWN:
 			page_delta = 1;
@@ -1159,21 +1175,12 @@ static int LogicalPDFPageDelta(ErmReader_RTD *rtd, Uint8 button)
 			return 0;
 	}
 
-	/* D-pad directions have already been rotated into reader coordinates.
-	 * L1/R1 reverse at 180/270 degrees; RTL reverses page progression for
-	 * both shoulder and horizontal D-pad page turns. This affects page turns
-	 * at an edge, not panning. */
-	if (button == SDL_CONTROLLER_BUTTON_LEFTSHOULDER
-		|| button == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER) {
-		if ((doc->rotation & 3) >= 2)
-			page_delta = -page_delta;
-		if (rtd->right_to_left)
-			page_delta = -page_delta;
-	} else if ((button == SDL_CONTROLLER_BUTTON_DPAD_LEFT
+	/* D-pad buttons have already been rotated into logical reader directions.
+	 * RTL reverses page turns along the logical horizontal axis only. */
+	if ((button == SDL_CONTROLLER_BUTTON_DPAD_LEFT
 			|| button == SDL_CONTROLLER_BUTTON_DPAD_RIGHT)
-		&& rtd->right_to_left) {
+		&& rtd->right_to_left)
 		page_delta = -page_delta;
-	}
 	return page_delta;
 }
 
@@ -2695,7 +2702,10 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 						bool *held = left ? &g_l2_held : &g_r2_held;
 						bool down = event.caxis.value > 16000;
 						if (down && !*held && !g_select_button_held && g_state == NORMAL && ErmReader_IsDocValid( rtd ))
-							SkipPages(rtd->doc, rtd, left ? -10 : 10, &flags);
+						{
+							int delta = LogicalShoulderPageDelta(rtd, left, 10);
+							SkipPages(rtd->doc, rtd, delta, &flags);
+						}
 						*held = down;
 					}
 					break;

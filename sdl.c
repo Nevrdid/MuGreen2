@@ -121,7 +121,7 @@ static const char	*g_help_lines[] = {
 	"Game controller controls",
 	"",
 	"D-pad          Scroll / navigate; hold to repeat",
-	"A              Fit page to width / select TOC entry",
+	"A              Cycle fit: width / height / page; select TOC entry",
 	"Select+Left    Rotate clockwise",
 	"Select+Right   Rotate anti-clockwise",
 	"X / Y          Zoom in / zoom out",
@@ -2046,10 +2046,12 @@ static RState NormalInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *flag
 				*flags |= FLAG_RENDER;
 			break;
 		case SDL_CONTROLLER_BUTTON_A:
-			doc->fit_method = WIDTH;
+			doc->fit_method = doc->fit_method == WIDTH ? HEIGHT
+				: doc->fit_method == HEIGHT ? PAGE : WIDTH;
 			doc->finescale = 1;
 			doc->xoffset = doc->yoffset = 0;
-			ShowActionMessage("View reset");
+			ShowActionMessage(doc->fit_method == WIDTH ? "Fit: width"
+				: doc->fit_method == HEIGHT ? "Fit: height" : "Fit: page");
 			*flags |= FLAG_RENDER;
 			break;
 		case SDL_CONTROLLER_BUTTON_LEFTSHOULDER:

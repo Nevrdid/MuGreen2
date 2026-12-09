@@ -2234,8 +2234,6 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 	/* Open a recognized SDL GameController; hot-plug is also supported below. */
 	SDL_GameControllerEventState( SDL_ENABLE );
 	controller = OpenFirstController();
-	if (!controller)
-		fprintf( stderr, "Waiting for an SDL game controller...\n" );
 
 	/* SDL2: window + renderer, drawing goes into an off-screen XRGB8888 framebuffer (see Present) */
 	{
@@ -2543,17 +2541,6 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 						if (down && !*held && !g_select_button_held && g_state == NORMAL && ErmReader_IsDocValid( rtd ))
 							SkipPages(rtd->doc, rtd, left ? -10 : 10, &flags);
 						*held = down;
-					}
-					break;
-				case SDL_CONTROLLERDEVICEADDED:
-					if (!controller && SDL_IsGameController( event.cdevice.which )) controller = SDL_GameControllerOpen( event.cdevice.which );
-					break;
-				case SDL_CONTROLLERDEVICEREMOVED:
-					if (controller && SDL_JoystickInstanceID( SDL_GameControllerGetJoystick( controller ) ) == event.cdevice.which)
-					{
-						SDL_GameControllerClose( controller ); controller = OpenFirstController();
-						g_select_button_held = g_select_chord_used = false;
-						g_x_held = g_y_held = g_l2_held = g_r2_held = false; ListNavStop();
 					}
 					break;
 				case SDL_WINDOWEVENT:

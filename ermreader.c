@@ -648,7 +648,7 @@ void	ErmReader_LoadSettings( ErmReader_RTD *rtd )
 		(void)ParseBooleanSetting( line, "spread_vertical=", &spread_vertical );
 		(void)ParseBooleanSetting( line, "cover_page_offset=", &cover_page_offset );
 		(void)ParseBooleanSetting( line, "xbox_layout=", &rtd->xbox_layout );
-		(void)ParseBooleanSetting( line, "controls_rotate=", &rtd->controls_rotate );
+		(void)ParseBooleanSetting( line, "face_buttons_rotate=", &rtd->face_buttons_rotate );
 	}
 	
 	fclose( file );
@@ -668,11 +668,11 @@ void	ErmReader_SaveSettings( ErmReader_RTD *rtd )
 	
 	{
 		int written = snprintf(content, sizeof(content),
-			"night=%d\nright_to_left=%d\nside_by_side=%d\nspread_vertical=%d\ncover_page_offset=%d\nxbox_layout=%d\ncontrols_rotate=%d\n",
+			"night=%d\nright_to_left=%d\nside_by_side=%d\nspread_vertical=%d\ncover_page_offset=%d\nxbox_layout=%d\nface_buttons_rotate=%d\n",
 			rtd->night ? 1 : 0, rtd->right_to_left ? 1 : 0,
 			rtd->side_by_side ? 1 : 0, rtd->spread_vertical ? 1 : 0,
 			rtd->cover_page_offset ? 1 : 0,
-			rtd->xbox_layout ? 1 : 0, rtd->controls_rotate ? 1 : 0);
+			rtd->xbox_layout ? 1 : 0, rtd->face_buttons_rotate ? 1 : 0);
 		if (written < 0 || (size_t)written >= sizeof(content))
 			return;
 	}

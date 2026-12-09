@@ -27,7 +27,6 @@ This file describes work that is still ahead. Completed features and implementat
 
 ### TOC and navigation workflows
 
-- Add on-screen feedback that distinguishes no attached controller from an attached joystick without an SDL GameController mapping. Current controller diagnostics are emitted to stderr from `ErmReader_SDL_Main`; controller detection is local there, so the renderer cannot currently show a status message. Also, `SDL_IsGameController` can be false for a physically attached plain joystick.
 - Keep controller press/release semantics, modifier chords, triggers/axes, and bindings consistent across reading, TOC, and help overlays. Avoid changing a binding in one context without considering the others.
 
 ## Phase 4 — Rendering and performance

@@ -171,6 +171,55 @@ static const char	*g_help_lines[] = {
 	"License: AGPL-3.0-only",
 };
 #define HELP_LINE_COUNT	((int)(sizeof( g_help_lines ) / sizeof( g_help_lines[0] )))
+#define HELP_SECTION_COUNT 6
+static bool g_help_section_open[HELP_SECTION_COUNT] = { true, true, true, true, true, true };
+static int g_help_selected = 0;
+
+static int HelpSectionForLine(int line)
+{
+	const char *title = g_help_lines[line];
+	if (!strcmp(title, "Game controller controls")) return 0;
+	if (!strcmp(title, "Reader shortcuts")) return 1;
+	if (!strcmp(title, "Reading behaviour")) return 2;
+	if (!strcmp(title, "In document TOC")) return 3;
+	if (!strcmp(title, "Optional controls")) return 4;
+	if (!strcmp(title, "About ermReader")) return 5;
+	return -1;
+}
+
+static int HelpLineIsVisible(int line)
+{
+	int i, section = -1;
+	for (i = line; i >= 0; i--)
+	{
+		section = HelpSectionForLine(i);
+		if (section >= 0)
+			break;
+	}
+	return section < 0 || g_help_section_open[section] || HelpSectionForLine(line) >= 0;
+}
+
+static int HelpVisibleLineCount(void)
+{
+	int i, count = 0;
+	for (i = 0; i < HELP_LINE_COUNT; i++)
+		if (HelpLineIsVisible(i))
+			count++;
+	return count;
+}
+
+static int HelpLineAtVisibleIndex(int index)
+{
+	int i, visible = 0;
+	for (i = 0; i < HELP_LINE_COUNT; i++)
+	{
+		if (!HelpLineIsVisible(i))
+			continue;
+		if (visible++ == index)
+			return i;
+	}
+	return -1;
+}
 
 
 static SDL_Surface *DrawSurface(void);
@@ -647,7 +696,7 @@ static int DrawUtf8(SDL_Surface *display, int x, int y, int max_w, int line_h,
 {
 	if (!utf8 || !*utf8 || max_w <= 0 || line_h < 8)
 		return 0;
-	QueueUIText(display, x, y, max_w, line_h, 14, utf8, r, g, b);
+	QueueUIText(display, x, y, max_w, line_h, 21, utf8, r, g, b);
 	return line_h;
 }
 
@@ -888,9 +937,10 @@ static void RenderTOCContent(SDL_Surface *display)
 
 	x0 = origin_x + 8;
 	y0 = origin_y + 8;
-	DrawString(display, x0, y0, "Table of Contents", title_col);
-	y0 += 22;
-	line_h = 18;
+	DrawUtf8(display, x0, y0, content_w - 16, 27,
+		"Table of Contents", 0xE8, 0xE8, 0xE8);
+	y0 += 36;
+	line_h = 27;
 	visual_line_h = (line_h * 4 + 2) / 3;
 	if (visual_line_h < line_h) visual_line_h = line_h;
 	max_lines = (origin_y + content_h - y0) / visual_line_h;
@@ -930,14 +980,14 @@ static void RenderTOCContent(SDL_Surface *display)
 		}
 		else er = eg = eb = 0xB8;
 
-		indent = x0 + g_toc_entries[i].depth * 14;
+		indent = x0 + g_toc_entries[i].depth * 21;
 		if (n->n_children > 0)
 			DrawString(display, (indent * 4 + 2) / 3, (y * 4 + 2) / 3,
 				n->open ? "-" : "+", i == g_toc_sel ? sel_col : entry_col);
 
 		text_w = origin_x + content_w - indent - 28;
 		if (text_w < 8) text_w = 8;
-		DrawUtf8(display, indent + 26, y, text_w, line_h,
+		DrawUtf8(display, indent + 30, y, text_w, line_h,
 			n->title ? n->title : "", er, eg, eb);
 	}
 }
@@ -2133,14 +2183,23 @@ static void SkipPages(ErmReader_Document *doc, ErmReader_RTD *rtd, int delta,
 	*flags |= FLAG_RENDER;
 }
 
-static void	HelpStepScroll( int dir, int max_scroll )
+static void HelpStepSelection(int dir, int height)
 {
-	if (max_scroll < 0)
-		max_scroll = 0;
-	if (dir > 0 && g_help_scroll < max_scroll)
-		g_help_scroll++;
-	else if (dir < 0 && g_help_scroll > 0)
-		g_help_scroll--;
+	int count = HelpVisibleLineCount();
+	int visible = (height - 88) / 36;
+	int max_scroll;
+	if (visible < 1) visible = 1;
+	if (dir > 0 && g_help_selected < count - 1)
+		g_help_selected++;
+	else if (dir < 0 && g_help_selected > 0)
+		g_help_selected--;
+	max_scroll = count > visible ? count - visible : 0;
+	if (g_help_selected < g_help_scroll)
+		g_help_scroll = g_help_selected;
+	else if (g_help_selected >= g_help_scroll + visible)
+		g_help_scroll = g_help_selected - visible + 1;
+	if (g_help_scroll > max_scroll)
+		g_help_scroll = max_scroll;
 }
 
 /* Input has already been rotated into logical overlay coordinates. */
@@ -2161,11 +2220,10 @@ static void HelpListNavStart(Uint8 button, int dir)
 
 static int HelpMaxScrollForHeight(int height)
 {
-	/* Help text is rendered by MuPDF at 4/3 scale, like the TOC. */
-	int line_h = 18, visual_line_h = (line_h * 4 + 2) / 3;
-	int y0 = 48, visible = (height - y0 - 8) / visual_line_h;
+	int visible = (height - 88) / 36;
+	int count = HelpVisibleLineCount();
 	if (visible < 1) visible = 1;
-	return HELP_LINE_COUNT > visible ? HELP_LINE_COUNT - visible : 0;
+	return count > visible ? count - visible : 0;
 }
 
 static int HelpMaxScroll(SDL_Surface *display)
@@ -2188,79 +2246,84 @@ static RState	OpenHelpPanel( unsigned short *flags )
 	ListNavStop();
 	g_help_active = true;
 	g_help_scroll = 0;
+	g_help_selected = 0;
 	*flags |= FLAG_RENDER;
 	return HELP;
 }
 
 static void RenderHelpContent(SDL_Surface *display)
 {
-	SDL_Rect panel;
-	int x0, y0, line_h, visual_line_h, visible, i, max_scroll;
-	int panel_extent;
-	
+	SDL_Rect panel, highlight;
+	int x0 = 8, y0 = 80, line_h = 27, visual_line_h = 36;
+	int visible, i, max_scroll, panel_extent, count;
 	if (!g_help_active)
 		return;
-	
-	/* Match the TOC panel's width and opaque charcoal overlay. */
+
 	panel_extent = display->w * 3 / 5;
 	if (panel_extent < 200)
 		panel_extent = display->w < 200 ? display->w : 200;
-	panel.x = 0;
-	panel.y = 0;
-	panel.w = panel_extent;
-	panel.h = display->h;
+	panel.x = 0; panel.y = 0; panel.w = panel_extent; panel.h = display->h;
 	SDL_FillRect(display, &panel,
 		SDL_MapRGBA(display->format, 0x30, 0x30, 0x30, 0xFF));
-	
-	x0 = 8;
-	y0 = 8;
-	line_h = 18;
-	visual_line_h = (line_h * 4 + 2) / 3;
-	if (visual_line_h < line_h) visual_line_h = line_h;
-	DrawUtf8(display, x0, y0, panel_extent - 16, line_h,
+
+	DrawUtf8(display, x0, 8, panel_extent - 16, line_h,
 		"Controls  (B / Select: close)", 0xFF, 0xFF, 0xCC);
-	y0 = 28;
-	DrawUtf8(display, x0, y0, panel_extent - 16, line_h,
-		"D-pad scroll", 0x80, 0x80, 0x90);
-	y0 = 48;
+	DrawUtf8(display, x0, 44, panel_extent - 16, line_h,
+		"Up/Down: select   Left/Right: fold", 0x80, 0x80, 0x90);
+
 	visible = (display->h - y0 - 8) / visual_line_h;
-	if (visible < 1)
-		return;
-	
-	max_scroll = HelpMaxScroll(display);
-	if (g_help_scroll > max_scroll)
-		g_help_scroll = max_scroll;
-	
-	for (i = 0; i < visible && g_help_scroll + i < HELP_LINE_COUNT; i++)
+	if (visible < 1) visible = 1;
+	count = HelpVisibleLineCount();
+	max_scroll = count > visible ? count - visible : 0;
+	if (g_help_scroll > max_scroll) g_help_scroll = max_scroll;
+	if (g_help_selected >= count) g_help_selected = count ? count - 1 : 0;
+	if (g_help_selected < g_help_scroll) g_help_scroll = g_help_selected;
+	if (g_help_selected >= g_help_scroll + visible)
+		g_help_scroll = g_help_selected - visible + 1;
+
+	for (i = 0; i < visible && g_help_scroll + i < count; i++)
 	{
-		const char *line = g_help_lines[g_help_scroll + i];
+		int source_line = HelpLineAtVisibleIndex(g_help_scroll + i);
 		int y = y0 + i * line_h;
+		int section;
+		const char *line;
+		char display_line[256];
 		Uint8 r = 0xD0, g = 0xD0, b = 0xD0;
-		
-		if (!line[0])
-			continue;
-		if ((line[0] != ' ' && strchr(line, ' ') == NULL)
-			|| strncmp(line, "In ", 3) == 0
-			|| !strncmp(line, "Game controller controls", 24)
-			|| !strncmp(line, "Reader shortcuts", 16)
-			|| !strcmp(line, "Optional / unbound (NULL)")
-			|| !strcmp(line, "About ermReader"))
-			r = 0xFF, g = 0xFF, b = 0xCC;
+		if (source_line < 0) continue;
+		line = g_help_lines[source_line];
+		section = HelpSectionForLine(source_line);
+		if (section >= 0)
+		{
+			snprintf(display_line, sizeof(display_line), "%s %s",
+				g_help_section_open[section] ? "-" : "+", line);
+			r = 0xFF; g = 0xFF; b = 0xCC;
+		}
+		else
+			snprintf(display_line, sizeof(display_line), "%s", line);
+
+		if (g_help_scroll + i == g_help_selected)
+		{
+			highlight.x = 0;
+			highlight.y = (y * 4 + 2) / 3;
+			highlight.w = panel_extent;
+			highlight.h = visual_line_h;
+			SDL_FillRect(display, &highlight,
+				SDL_MapRGBA(display->format, 0x2E, 0x2E, 0x5E, 0xFF));
+			r = 0xFF; g = 0xFF; b = 0x00;
+		}
 		DrawUtf8(display, x0, y, panel_extent - 16, line_h,
-			line, r, g, b);
+			display_line, r, g, b);
 	}
-	
 	if (max_scroll > 0 && g_help_scroll < max_scroll)
-		DrawUtf8(display, display->w / 2 - 50, display->h - 24, 42,
+		DrawUtf8(display, display->w / 2 - 50, display->h - 36, 80,
 			line_h, "more", 0x80, 0x80, 0x90);
 }
 
 static RState HelpInput(Uint8 button, unsigned short *flags)
 {
-	SDL_Surface *display = DrawSurface();
-	int max_scroll = HelpMaxScrollForHeight(display->h);
 	int dir;
-
+	int source_line = HelpLineAtVisibleIndex(g_help_selected);
+	int section = source_line >= 0 ? HelpSectionForLine(source_line) : -1;
 	switch (button)
 	{
 		case SDL_CONTROLLER_BUTTON_B:
@@ -2272,9 +2335,29 @@ static RState HelpInput(Uint8 button, unsigned short *flags)
 			dir = HelpScrollDirection(button);
 			if (dir)
 			{
-				HelpStepScroll(dir, max_scroll);
+				HelpStepSelection(dir, DrawSurface()->h);
 				HelpListNavStart(button, dir);
 				*flags |= FLAG_RENDER;
+			}
+			else if (section >= 0
+				&& (button == SDL_CONTROLLER_BUTTON_DPAD_LEFT
+					|| button == SDL_CONTROLLER_BUTTON_DPAD_RIGHT))
+			{
+				bool open = button == SDL_CONTROLLER_BUTTON_DPAD_RIGHT;
+				if (g_help_section_open[section] != open)
+				{
+					g_help_section_open[section] = open;
+					if (!open)
+					{
+						int i;
+						for (i = 0; i < g_help_selected; i++)
+							if (HelpSectionForLine(HelpLineAtVisibleIndex(i)) == section)
+								g_help_selected = i;
+					}
+					if (g_help_scroll > HelpMaxScrollForHeight(DrawSurface()->h))
+						g_help_scroll = HelpMaxScrollForHeight(DrawSurface()->h);
+					*flags |= FLAG_RENDER;
+				}
 			}
 			break;
 	}
@@ -2588,7 +2671,7 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 			else if (g_state == TOC)
 				TOCStepSel(g_list_nav_dir);
 			else if (g_state == HELP)
-				HelpStepScroll(g_list_nav_dir, HelpMaxScrollForHeight(display->h));
+				HelpStepSelection(g_list_nav_dir, display->h);
 			g_list_nav_next = SDL_GetTicks() + LIST_NAV_RATE_MS;
 			flags |= FLAG_RENDER;
 		}

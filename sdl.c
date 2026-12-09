@@ -1166,7 +1166,12 @@ static void RenderTOCContent(SDL_Surface *display, int panel_width)
 		TOCNode *n = g_toc_entries[i].node;
 		int y = y0 + (i - start) * line_h;
 
-		if (i == g_toc_sel) { er=eg=0xFF; eb=0x00; } else er=eg=eb=0xB8;
+		if (i == g_toc_sel) {
+			er = eg = 0xFF;
+			eb = 0x00;
+		} else {
+			er = eg = eb = 0xB8;
+		}
 
 		indent = x0 + g_toc_entries[i].depth * 21;
 		text_w = origin_x + content_w - indent - 10;
@@ -1180,8 +1185,13 @@ static void RenderTOCContent(SDL_Surface *display, int panel_width)
 			snprintf(row, sizeof(row), "%s    %s",
 				n->n_children > 0 ? (n->open ? "-" : "+") : "",
 				n->title ? n->title : "");
-			if(i==g_toc_sel) QueueUITextWithRowHighlight(display,indent+2,y,text_w,line_h,21,row,er,eg,eb,origin_x,content_w,visual_line_h,sel_bg);
-			else DrawUtf8(display,indent+2,y,text_w,line_h,row,er,eg,eb);
+			if (i == g_toc_sel)
+				QueueUITextWithRowHighlight(display, indent + 2, y,
+					text_w, line_h, 21, row, er, eg, eb,
+					origin_x, content_w, visual_line_h, sel_bg);
+			else
+				DrawUtf8(display, indent + 2, y, text_w, line_h,
+					row, er, eg, eb);
 		}
 	}
 }
@@ -2490,10 +2500,18 @@ static void RenderHelpContent(SDL_Surface *display, ErmReader_RTD *rtd)
 		else
 			snprintf(display_line, sizeof(display_line), "%s", line);
 
-		if(g_help_scroll+i==g_help_selected){r=0xFF;g=0xFF;b=0x00;}
-		if(g_help_scroll+i==g_help_selected)
-			QueueUITextWithRowHighlight(display,x0,y,panel_extent-8,line_h,21,display_line,r,g,b,panel.x,panel_extent,visual_line_h,SDL_MapRGBA(display->format,0x2E,0x2E,0x5E,0xFF));
-		else DrawUtf8(display,x0,y,panel_extent-8,line_h,display_line,r,g,b);
+		if (g_help_scroll + i == g_help_selected) {
+			r = 0xFF;
+			g = 0xFF;
+			b = 0x00;
+			QueueUITextWithRowHighlight(display, x0, y, panel_extent - 8,
+				line_h, 21, display_line, r, g, b, panel.x, panel_extent,
+				visual_line_h,
+				SDL_MapRGBA(display->format, 0x2E, 0x2E, 0x5E, 0xFF));
+		} else {
+			DrawUtf8(display, x0, y, panel_extent - 8, line_h,
+				display_line, r, g, b);
+		}
 	}
 	if (max_scroll > 0 && g_help_scroll < max_scroll)
 		DrawUtf8(display, panel.x + panel_extent - 88, display->h - 36, 80,

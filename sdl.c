@@ -234,6 +234,8 @@ typedef struct {
 	int background_padding_left, background_padding_right;
 	int background_y_offset, background_height;
 	Uint32 background_color;
+	int highlight_x, highlight_width, highlight_height;
+	Uint32 highlight_color;
 } PendingUIText;
 
 static PendingUIText *g_pending_ui_text;
@@ -397,8 +399,7 @@ static const unsigned char bitmap_font[][7] = {
 	{0x0E,0x11,0x01,0x02,0x04,0x00,0x04}, // 63: ?
 	{0x0E,0x11,0x17,0x15,0x17,0x10,0x0E}, // 64: @
 	{0x0E,0x11,0x11,0x1F,0x11,0x11,0x11}, // 65: A
-	{0x1E,0x11,0x11,0x1E,0x11,0x11,0x1E}, // 66: B
-	{0x0E,0x11,0x10,0x10,0x10,0x11,0x0E}, // 67: C
+	{0x1E,0x11,0x11,0x1E,0x11,0x11,0x1E}, // 66: B	{0x0E,0x11,0x10,0x10,0x10,0x11,0x0E}, // 67: C
 	{0x1E,0x11,0x11,0x11,0x11,0x11,0x1E}, // 68: D
 	{0x1F,0x10,0x10,0x1E,0x10,0x10,0x1F}, // 69: E
 	{0x1F,0x10,0x10,0x1E,0x10,0x10,0x10}, // 70: F
@@ -580,6 +581,8 @@ static void QueueUIText(SDL_Surface *display, int x, int y, int max_width,
 		pending->background_y_offset = 0;
 		pending->background_height = 0;
 		pending->background_color = 0;
+		pending->highlight_x = pending->highlight_width = pending->highlight_height = 0;
+		pending->highlight_color = 0;
 	}
 }
 
@@ -600,6 +603,23 @@ static void QueueUITextWithBackground(SDL_Surface *display, int x, int y,
 		pending->background_height = box_height;
 		pending->background_color = background_color;
 	}
+}
+
+/* TOC and Help share this glyph-measured row-highlight path. */
+static void QueueUITextWithRowHighlight(SDL_Surface *display, int x, int y,
+ int max_width, int line_height, int font_size, const char *text,
+ Uint8 r, Uint8 g, Uint8 b, int hx, int hw, int hh, Uint32 color)
+{
+ int before = g_pending_ui_text_count;
+ QueueUIText(display,x,y,max_width,line_height,font_size,text,r,g,b);
+ if (g_pending_ui_text_count > before) {
+  PendingUIText *p = &g_pending_ui_text[g_pending_ui_text_count-1];
+  p->highlight_x=hx; p->highlight_width=hw; p->highlight_height=hh; p->highlight_color=color;
+ } else if (display && hw>0 && hh>0) {
+  SDL_Rect box={hx,(y*4+2)/3,hw,hh};
+  SDL_FillRect(display,&box,color);
+  DrawUtf8Bitmap(display,x,y,max_width,line_height,text,r,g,b);
+ }
 }
 
 static SDL_Surface *g_cached_ui_surface;
@@ -700,40 +720,46 @@ static void FlushUIText(SDL_Surface *display, db_doc *doc)
 			PendingUIText *pending = &g_pending_ui_text[i];
 			db_text_item *item = &pending->item;
 			SDL_Rect box;
-			int x, y, rightmost = -1;
-			if (pending->surface != display || pending->background_height <= 0)
+			int x, y, top = rendered->h, bottom = -1, rightmost = -1;
+			int line_top, line_bottom;
+			if (pending->surface != display || (pending->background_height <= 0 && pending->highlight_height <= 0))
 				continue;
-			for (y = (item->y * 4 + 2) / 3;
-				y < (item->y * 4 + 2) / 3 + (item->line_height * 4 + 2) / 3
-					&& y < rendered->h; y++) {
-				if (y < 0) continue;
-				for (x = item->x; x < item->x + item->max_width
-					&& x < rendered->w; x++) {
-					Uint32 pixel;
-					Uint8 rr, gg, bb, aa;
+			line_top = (item->y * 4 + 2) / 3;
+			line_bottom = line_top + (item->line_height * 4 + 2) / 3;
+			if (line_top < 0) line_top = 0;
+			if (line_bottom > rendered->h) line_bottom = rendered->h;
+			for (y = line_top; y < line_bottom; y++) {
+				for (x = item->x; x < item->x + item->max_width && x < rendered->w; x++) {
+					Uint32 pixel; Uint8 rr, gg, bb, aa;
 					if (x < 0) continue;
-					memcpy(&pixel, (Uint8 *)rendered->pixels
-						+ y * rendered->pitch
-						+ x * rendered->format->BytesPerPixel,
-						rendered->format->BytesPerPixel);
+					memcpy(&pixel, (Uint8 *)rendered->pixels + y * rendered->pitch + x * rendered->format->BytesPerPixel, rendered->format->BytesPerPixel);
 					SDL_GetRGBA(pixel, rendered->format, &rr, &gg, &bb, &aa);
-					if (aa > 8 && x > rightmost) rightmost = x;
+					if (aa > 8) { if (x > rightmost) rightmost = x; if (y < top) top = y; if (y > bottom) bottom = y; }
 				}
 			}
 			if (rightmost < item->x) continue;
-			box.x = item->x - pending->background_padding_left;
-			box.y = (item->y * 4 + 2) / 3
-				+ pending->background_y_offset;
-			box.w = rightmost - item->x + 1
-				+ pending->background_padding_left
-				+ pending->background_padding_right;
-			box.h = pending->background_height;
-			if (box.x < 0) { box.w += box.x; box.x = 0; }
-			if (box.y < 0) { box.h += box.y; box.y = 0; }
-			if (box.x + box.w > display->w) box.w = display->w - box.x;
-			if (box.y + box.h > display->h) box.h = display->h - box.y;
-			if (box.w > 0 && box.h > 0)
-				SDL_FillRect(display, &box, pending->background_color);
+			if (pending->background_height > 0) {
+				box.x = item->x - pending->background_padding_left;
+				box.y = line_top + pending->background_y_offset;
+				box.w = rightmost - item->x + 1 + pending->background_padding_left + pending->background_padding_right;
+				box.h = pending->background_height;
+				if (box.x < 0) { box.w += box.x; box.x = 0; }
+				if (box.y < 0) { box.h += box.y; box.y = 0; }
+				if (box.x + box.w > display->w) box.w = display->w - box.x;
+				if (box.y + box.h > display->h) box.h = display->h - box.y;
+				if (box.w > 0 && box.h > 0) SDL_FillRect(display, &box, pending->background_color);
+			}
+			if (pending->highlight_height > 0 && bottom >= top) {
+				int ink_height = bottom - top + 1;
+				box.x = pending->highlight_x;
+				box.y = top - (pending->highlight_height - ink_height) / 2;
+				box.w = pending->highlight_width; box.h = pending->highlight_height;
+				if (box.x < 0) { box.w += box.x; box.x = 0; }
+				if (box.y < 0) { box.h += box.y; box.y = 0; }
+				if (box.x + box.w > display->w) box.w = display->w - box.x;
+				if (box.y + box.h > display->h) box.h = display->h - box.y;
+				if (box.w > 0 && box.h > 0) SDL_FillRect(display, &box, pending->highlight_color);
+			}
 		}
 		SDL_BlitSurface(rendered, NULL, display, NULL);
 	} else {
@@ -750,6 +776,10 @@ static void FlushUIText(SDL_Surface *display, db_doc *doc)
 						pending->background_height
 					};
 					SDL_FillRect(display, &box, pending->background_color);
+				}
+				if (pending->highlight_height > 0) {
+					SDL_Rect box = { pending->highlight_x, (pending->item.y*4+2)/3, pending->highlight_width, pending->highlight_height };
+					SDL_FillRect(display,&box,pending->highlight_color);
 				}
 				DrawUtf8Bitmap(display, pending->item.x, pending->item.y,
 					pending->item.max_width, pending->item.line_height,
@@ -797,8 +827,7 @@ static void	FreeTOC( TOCNode *node )
 	if (!node)
 		return;
 	
-	for (i = 0; i < node->n_children; i++)
-		FreeTOC( node->children[i] );
+	for (i = 0; i < node->n_children; i++)		FreeTOC( node->children[i] );
 	free( node->children );
 	free( node->title );
 	free( node );
@@ -1010,7 +1039,7 @@ static void AdjustPanelWidth(ErmReader_RTD *rtd, bool help, int direction, unsig
 
 static void RenderTOCContent(SDL_Surface *display, int panel_width)
 {
-	SDL_Rect panel, hl;
+	SDL_Rect panel;
 	Uint32 sel_bg;
 	int panel_extent, content_w, content_h, origin_x, origin_y;
 	int x0, y0, line_h, visual_line_h, max_lines, start, i, indent, text_w;
@@ -1073,19 +1102,7 @@ static void RenderTOCContent(SDL_Surface *display, int panel_width)
 		TOCNode *n = g_toc_entries[i].node;
 		int y = y0 + (i - start) * line_h;
 
-		if (i == g_toc_sel)
-		{
-			hl.x = origin_x;
-			/* Text glyph coordinates are transformed by MuPDF at 4/3.
-			 * Place the SDL selection bar in that same output coordinate space. */
-			hl.y = (y * 4 + 2) / 3;
-			hl.w = content_w;
-			hl.h = visual_line_h;
-			SDL_FillRect(display, &hl, sel_bg);
-			er = eg = 0xFF;
-			eb = 0x00;
-		}
-		else er = eg = eb = 0xB8;
+		if (i == g_toc_sel) { er=eg=0xFF; eb=0x00; } else er=eg=eb=0xB8;
 
 		indent = x0 + g_toc_entries[i].depth * 21;
 		text_w = origin_x + content_w - indent - 10;
@@ -1099,8 +1116,8 @@ static void RenderTOCContent(SDL_Surface *display, int panel_width)
 			snprintf(row, sizeof(row), "%s    %s",
 				n->n_children > 0 ? (n->open ? "-" : "+") : "",
 				n->title ? n->title : "");
-			DrawUtf8(display, indent + 2, y, text_w, line_h,
-				row, er, eg, eb);
+			if(i==g_toc_sel) QueueUITextWithRowHighlight(display,indent+2,y,text_w,line_h,21,row,er,eg,eb,origin_x,content_w,visual_line_h,sel_bg);
+			else DrawUtf8(display,indent+2,y,text_w,line_h,row,er,eg,eb);
 		}
 	}
 }
@@ -1197,8 +1214,7 @@ static int IsDpadButton(Uint8 button)
 static Uint8 MapControllerButton(ErmReader_RTD *rtd, Uint8 button)
 {
 	int rotation = ErmReader_IsDocValid(rtd) ? (rtd->doc->rotation & 3) : 0;
-	int face_rotation = rtd->face_buttons_rotate ? rotation : 0;
-	int dpad_rotation = g_select_button_held ? face_rotation : rotation;
+	int face_rotation = rtd->face_buttons_rotate ? rotation : 0;	int dpad_rotation = g_select_button_held ? face_rotation : rotation;
 
 	if (rtd->xbox_layout)
 	{
@@ -1598,7 +1614,6 @@ static int ZoomLogicalPDFPage(ErmReader_RTD *rtd, SDL_Surface *display, double f
 
 	return 1;
 }
-
 /* Logical-coordinate facing-page geometry. The stack preference is kept
  * unchanged across reader rotations: horizontal remains side-by-side and
  * vertical remains top-and-bottom from the user's viewing orientation. */
@@ -1997,8 +2012,7 @@ render_error:
 	return -1;
 }
 
-static void ShowActionMessage(const char *message)
-{
+static void ShowActionMessage(const char *message){
 	snprintf(g_action_message, sizeof(g_action_message), "%s", message);
 	g_action_message_until = SDL_GetTicks() + ACTION_OVERLAY_DURATION_MS;
 }
@@ -2367,7 +2381,7 @@ static RState	OpenHelpPanel( unsigned short *flags )
 
 static void RenderHelpContent(SDL_Surface *display, ErmReader_RTD *rtd)
 {
-	SDL_Rect panel, highlight;
+	SDL_Rect panel;
 	int x0, y0 = 80, line_h = 27, visual_line_h = 36;
 	int visible, i, max_scroll, panel_extent, count;
 	if (!g_help_active)
@@ -2397,8 +2411,7 @@ static void RenderHelpContent(SDL_Surface *display, ErmReader_RTD *rtd)
 
 	for (i = 0; i < visible && g_help_scroll + i < count; i++)
 	{
-		int source_line = HelpLineAtVisibleIndex(g_help_scroll + i);
-		int y = y0 + i * line_h;
+		int source_line = HelpLineAtVisibleIndex(g_help_scroll + i);		int y = y0 + i * line_h;
 		int section;
 		const char *line;
 		char display_line[256];
@@ -2415,18 +2428,10 @@ static void RenderHelpContent(SDL_Surface *display, ErmReader_RTD *rtd)
 		else
 			snprintf(display_line, sizeof(display_line), "%s", line);
 
-		if (g_help_scroll + i == g_help_selected)
-		{
-			highlight.x = panel.x;
-			highlight.y = (y * 4 + 2) / 3;
-			highlight.w = panel_extent;
-			highlight.h = visual_line_h;
-			SDL_FillRect(display, &highlight,
-				SDL_MapRGBA(display->format, 0x2E, 0x2E, 0x5E, 0xFF));
-			r = 0xFF; g = 0xFF; b = 0x00;
-		}
-		DrawUtf8(display, x0, y, panel_extent - 8, line_h,
-			display_line, r, g, b);
+		if(g_help_scroll+i==g_help_selected){r=0xFF;g=0xFF;b=0x00;}
+		if(g_help_scroll+i==g_help_selected)
+			QueueUITextWithRowHighlight(display,x0,y,panel_extent-8,line_h,21,display_line,r,g,b,panel.x,panel_extent,visual_line_h,SDL_MapRGBA(display->format,0x2E,0x2E,0x5E,0xFF));
+		else DrawUtf8(display,x0,y,panel_extent-8,line_h,display_line,r,g,b);
 	}
 	if (max_scroll > 0 && g_help_scroll < max_scroll)
 		DrawUtf8(display, panel.x + panel_extent - 88, display->h - 36, 80,
@@ -2797,8 +2802,7 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 			g_list_nav_next = SDL_GetTicks() + LIST_NAV_RATE_MS;
 			flags |= FLAG_RENDER;
 		}
-		if (g_page_indicator_until && SDL_TICKS_PASSED(SDL_GetTicks(), g_page_indicator_until))
-		{
+		if (g_page_indicator_until && SDL_TICKS_PASSED(SDL_GetTicks(), g_page_indicator_until))		{
 			g_page_indicator_until = 0;
 			if (g_state == NORMAL) flags |= FLAG_RENDER;
 		}

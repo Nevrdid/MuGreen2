@@ -1919,9 +1919,15 @@ static void ShowActionMessage(const char *message)
 static void RenderActionMessage(SDL_Surface *display)
 {
 	SDL_Rect box;
-	int text_w = (int)strlen(g_action_message) * 12;
+	const unsigned char *p;
+	int text_chars = 0, text_w;
 	Uint32 bg = SDL_MapRGB(display->format, 0x18, 0x18, 0x20);
-	Uint32 fg = SDL_MapRGB(display->format, 0xF0, 0xF0, 0xF0);
+
+	/* Count UTF-8 code points rather than bytes so translated messages keep
+	 * a sensible background width. Current action labels remain short. */
+	for (p = (const unsigned char *)g_action_message; *p; p++)
+		if ((*p & 0xC0) != 0x80) text_chars++;
+	text_w = text_chars * 12;
 
 	box.w = text_w + 24;
 	if (box.w > display->w - 16) box.w = display->w - 16;
@@ -1930,9 +1936,10 @@ static void RenderActionMessage(SDL_Surface *display)
 	box.x = (display->w - box.w) / 2;
 	box.y = display->h - box.h - 8;
 	SDL_FillRect(display, &box, bg);
-	SDL_SetClipRect(display, &box);
-	DrawString(display, box.x + 12, box.y + 7, g_action_message, fg);
-	SDL_SetClipRect(display, NULL);
+	/* Queue into the existing Unicode batch; FlushUIText() handles rendering
+	 * and its existing cache/fallback without another overlay surface. */
+	QueueUIText(display, box.x + 12, box.y + 3, box.w - 24, box.h - 3,
+		15, g_action_message, 0xF0, 0xF0, 0xF0);
 }
 
 static void RenderLogicalPageIndicator(SDL_Surface *display, ErmReader_RTD *rtd,

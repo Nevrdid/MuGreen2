@@ -26,6 +26,7 @@
 #include <string.h>
 #include <math.h>
 #include <limits.h>
+#include <stdint.h>
 /* SDL2 installations differ on whether the SDL2 directory itself is
  * part of the include path. Support both layouts without source changes. */
 #if defined(__has_include)

@@ -249,8 +249,6 @@ static void	DestroyFramebuffer( void )
 /* (Re)create the framebuffer and its texture; 0 on success */
 static int	CreateFramebuffer( int w, int h )
 {
-	int output_w = 0, output_h = 0, window_w = 0, window_h = 0;
-
 	DestroyFramebuffer();
 	g_fb = SDL_CreateRGBSurfaceWithFormat( 0, w, h, 32, SDL_PIXELFORMAT_XRGB8888 );
 	if (!g_fb)
@@ -287,36 +285,16 @@ static void	Present( void )
 	int ow, oh;
 	SDL_Rect dst;
 	double angle = (double)(((g_reader_rotation + g_display_rotation) & 3) * 90);
-	static int last_logical_w = -1, last_logical_h = -1;
-	static int last_output_w = -1, last_output_h = -1;
-	static int last_window_w = -1, last_window_h = -1;
-	static int last_rotation = -1;
-
 	if (!g_fb || !g_texture)
 		return;
 	SDL_UpdateTexture(g_texture, NULL, g_fb->pixels, g_fb->pitch);
 	SDL_RenderClear(g_renderer);
 	if (SDL_GetRendererOutputSize(g_renderer, &ow, &oh) == 0)
 	{
-		int window_w = 0, window_h = 0;
-		SDL_GetWindowSize(g_window, &window_w, &window_h);
 		dst.w = g_fb->w;
 		dst.h = g_fb->h;
 		dst.x = (ow - dst.w) / 2;
 		dst.y = (oh - dst.h) / 2;
-		if (last_logical_w != g_fb->w || last_logical_h != g_fb->h
-			|| last_output_w != ow || last_output_h != oh
-			|| last_window_w != window_w || last_window_h != window_h
-			|| last_rotation != (int)(angle / 90.0))
-		{
-present log			last_logical_w = g_fb->w;
-			last_logical_h = g_fb->h;
-			last_output_w = ow;
-			last_output_h = oh;
-			last_window_w = window_w;
-			last_window_h = window_h;
-			last_rotation = (int)(angle / 90.0);
-		}
 		SDL_RenderCopyEx(g_renderer, g_texture, NULL, &dst, angle, NULL,
 			SDL_FLIP_NONE);
 		/* UI follows reader rotation. */

@@ -24,11 +24,10 @@ typedef enum {
 	DB_OPEN_BACKEND_ERROR,
 	DB_OPEN_IO_ERROR
 } db_open_result;
-const char *db_backend_name(void);
 typedef enum { DB_FMT_XRGB8888 = 0 } db_format;
 typedef struct {
 	char *title;
-	int page, level, is_open, has_children;
+	int page, level;
 } db_outline_item;
 void db_configure(size_t store_bytes, int aa_bits);
 /* Select a built-in reading family (serif, sans-serif, monospace) or a readable

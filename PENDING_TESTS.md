@@ -50,7 +50,6 @@ A code review or commit is not a build/device test. Record failures only while t
 
 ### Table of contents
 
-- [ ] Build the current TOC changes.
 - [ ] With a PDF containing an outline, test D-pad selection, expand/collapse, and hold-repeat at 0°, 90°, 180°, and 270° with the default control rotation disabled; D-pad directions must still follow reader orientation.
 - [ ] Repeat TOC navigation at all four rotations with `-face-button-rotation`; D-pad behaviour must be identical with the option enabled or disabled.
 - [ ] Test TOC open/close, selection, expand/collapse, and other state transitions across rotations.
@@ -120,7 +119,6 @@ A code review or commit is not a build/device test. Record failures only while t
 
 - [ ] Build natively and for AArch64/ARMHF; confirm the MuPDF HTML handler is enabled and the cached UI text renderer links without adding SDL_ttf.
 - [ ] Open a TOC with many entries; confirm the first render is acceptable and repeated frames do not trigger visible slowdowns.
-- [ ] Move the TOC selection repeatedly; confirm highlighting and text remain correct, then close and reopen the TOC.
 - [ ] Use a document with outline titles containing accented Latin, Greek, Cyrillic, CJK, Hebrew, and Arabic text; verify glyph coverage, shaping, combining marks, and bidirectional ordering in the TOC.
 - [ ] Verify help, page indicators, action messages, page warnings, and render-error messages use the selected built-in or external reading font, with MuPDF fallback for missing glyphs.
 - [ ] Repeat with an external font family, a directly selected font file, and custom user CSS; verify the UI and reflowable content use consistent font selection and fallback.

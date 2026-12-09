@@ -639,7 +639,7 @@ static void FlushUIText(SDL_Surface *display, db_doc *doc)
 					SDL_BlendMode blend = SDL_BLENDMODE_NONE;
 					SDL_GetSurfaceBlendMode(source, &blend);
 					fprintf(stderr, "UISDL: fmt=%s bpp=%d masks=%08x,%08x,%08x,%08x "
-						"blend=%d first=%02x,%02x,%02x,%02x\\n",
+						"blend=%d first=%02x,%02x,%02x,%02x\n",
 						SDL_GetPixelFormatName(source->format->format),
 						source->format->BytesPerPixel, source->format->Rmask,
 						source->format->Gmask, source->format->Bmask,

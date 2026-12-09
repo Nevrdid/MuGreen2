@@ -893,7 +893,9 @@ static void RenderTOCContent(SDL_Surface *display)
 	start = 0;
 	if (g_toc_count > max_lines)
 	{
-		start = g_toc_sel - max_lines + 1;
+		/* Keep the selected entry comfortably inside the viewport instead
+		 * of waiting until it reaches the very last visible row. */
+		start = g_toc_sel - (max_lines * 2 / 3);
 		if (start < 0) start = 0;
 		if (start + max_lines > g_toc_count) start = g_toc_count - max_lines;
 	}

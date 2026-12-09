@@ -886,14 +886,17 @@ static void RenderTOCContent(SDL_Surface *display)
 	SDL_Rect panel, hl;
 	Uint32 title_col, entry_col, sel_col, sel_bg;
 	int panel_extent, content_w, content_h, origin_x, origin_y;
-	int x0, y0, line_h, max_lines, start, i, indent, text_w;
+	int x0, y0, line_h, visual_line_h, max_lines, start, i, indent, text_w;
 	Uint8 er, eg, eb;
 
 	if (!g_toc_active) return;
 
 	/* Draw the TOC along the logical left edge. The final presentation
 	 * transform rotates this overlay with the reader. */
-	panel_extent = display->w * 3 / 4;
+	/* The cached MuPDF text surface is presented at 4/3 scale.
+	 * Keep the TOC panel narrower and account for that scale when
+	 * calculating how many rendered rows fit vertically. */
+	panel_extent = display->w * 3 / 5;
 	if (panel_extent < 200)
 		panel_extent = display->w < 200 ? display->w : 200;
 
@@ -906,7 +909,7 @@ static void RenderTOCContent(SDL_Surface *display)
 	panel.y = origin_y;
 	panel.w = content_w;
 	panel.h = content_h;
-	SDL_FillRect(display, &panel, SDL_MapRGB(display->format, 0x14, 0x14, 0x14));
+	SDL_FillRect(display, &panel, SDL_MapRGB(display->format, 0x24, 0x24, 0x24));
 
 	title_col = SDL_MapRGB(display->format, 0xE8, 0xE8, 0xE8);
 	entry_col = SDL_MapRGB(display->format, 0xB8, 0xB8, 0xB8);
@@ -918,7 +921,9 @@ static void RenderTOCContent(SDL_Surface *display)
 	DrawString(display, x0, y0, "Table of Contents", title_col);
 	y0 += 22;
 	line_h = 18;
-	max_lines = (origin_y + content_h - y0) / line_h;
+	visual_line_h = (line_h * 4 + 2) / 3;
+	if (visual_line_h < line_h) visual_line_h = line_h;
+	max_lines = (origin_y + content_h - y0) / visual_line_h;
 	if (max_lines <= 0) return;
 
 	if (g_toc_count <= 0)
@@ -944,10 +949,10 @@ static void RenderTOCContent(SDL_Surface *display)
 			|| last_max_lines != max_lines || last_panel != panel_extent)
 		{
 			fprintf(stderr,
-				"ermReader DEBUG toc: surface=%dx%d panel_extent=%d content={x:%d y:%d w:%d h:%d} y0=%d line_h=%d max_lines=%d toc_count=%d selected=%d start=%d visible_end=%d selected_row=%d rotations={reader:%d display:%d total:%d}\n",
+				"ermReader DEBUG toc: surface=%dx%d panel_extent=%d content={x:%d y:%d w:%d h:%d} y0=%d line_h=%d visual_line_h=%d max_lines=%d toc_count=%d selected=%d start=%d visible_end=%d selected_row=%d rotations={reader:%d display:%d total:%d}\n",
 				display->w, display->h, panel_extent,
 				origin_x, origin_y, content_w, content_h,
-				y0, line_h, max_lines, g_toc_count, g_toc_sel,
+				y0, line_h, visual_line_h, max_lines, g_toc_count, g_toc_sel,
 				start, start + max_lines - 1, g_toc_sel - start,
 				g_reader_rotation, g_display_rotation,
 				(g_reader_rotation + g_display_rotation) & 3);
@@ -970,7 +975,7 @@ static void RenderTOCContent(SDL_Surface *display)
 			hl.x = origin_x;
 			hl.y = y;
 			hl.w = content_w;
-			hl.h = line_h;
+			hl.h = visual_line_h;
 			SDL_FillRect(display, &hl, sel_bg);
 			er = eg = 0xFF;
 			eb = 0x00;

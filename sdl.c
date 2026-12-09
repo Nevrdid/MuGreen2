@@ -130,8 +130,8 @@ static const char	*g_help_lines[] = {
 	"X / Y          Zoom in / zoom out",
 	"L1 / R1        Previous / next in reading order",
 	"L2 / R2        Jump -10 / +10 pages (optional)",
-	"Start          Toggle table of contents",
-	"Select         Tap: help / hold: Hotkey",
+	"Start          Toggle help",
+	"Select         Tap: table of contents / hold: Hotkey",
 	"B              Exit reader / cancel TOC or help",
 	"Guide          Exit / dismiss overlay (optional)",
 	"",
@@ -157,7 +157,7 @@ static const char	*g_help_lines[] = {
 	"Up/Down        Move selection",
 	"Left/Right     Collapse / expand sections",
 	"A              Jump to selected section",
-	"B              Close TOC",
+	"B / Select     Close TOC",
 	"Start          Close TOC",
 	"",
 	"Optional controls",
@@ -618,12 +618,8 @@ static void FlushUIText(SDL_Surface *display, db_doc *doc)
 	unsigned long long hash = 0;
 
 	if (!display || !g_pending_ui_text_count) return;
-	/* Diagnostic: constrain the MuPDF text layer to the left half of the
-	 * viewport. The panel is left-aligned; this tests whether pixels/alpha
-	 * from the text surface are painting the otherwise transparent right
-	 * side of the overlay. */
-	text_width = display->w / 2;
-	if (text_width < 1) text_width = display->w;
+	/* UI text may be positioned on either side of the viewport. */
+	text_width = display->w;
 	for (i = 0; i < g_pending_ui_text_count; i++)
 		if (g_pending_ui_text[i].surface == display) count++;
 	if (!count) return;
@@ -2256,12 +2252,14 @@ static void RenderHelpContent(SDL_Surface *display)
 	panel_extent = display->w * 3 / 5;
 	if (panel_extent < 200)
 		panel_extent = display->w < 200 ? display->w : 200;
-	panel.x = 0; panel.y = 0; panel.w = panel_extent; panel.h = display->h;
+	panel.x = display->w - panel_extent; panel.y = 0;
+	panel.w = panel_extent; panel.h = display->h;
+	x0 = panel.x + 8;
 	SDL_FillRect(display, &panel,
 		SDL_MapRGBA(display->format, 0x30, 0x30, 0x30, 0xFF));
 
 	DrawUtf8(display, x0, 8, panel_extent - 16, line_h,
-		"Controls  (B / Select: close)", 0xFF, 0xFF, 0xCC);
+		"Controls  (B / Start: close)", 0xFF, 0xFF, 0xCC);
 	DrawUtf8(display, x0, 44, panel_extent - 16, line_h,
 		"Up/Down: select   Left/Right: fold", 0x80, 0x80, 0x90);
 
@@ -2297,7 +2295,7 @@ static void RenderHelpContent(SDL_Surface *display)
 
 		if (g_help_scroll + i == g_help_selected)
 		{
-			highlight.x = 0;
+			highlight.x = panel.x;
 			highlight.y = (y * 4 + 2) / 3;
 			highlight.w = panel_extent;
 			highlight.h = visual_line_h;
@@ -2309,7 +2307,7 @@ static void RenderHelpContent(SDL_Surface *display)
 			display_line, r, g, b);
 	}
 	if (max_scroll > 0 && g_help_scroll < max_scroll)
-		DrawUtf8(display, display->w / 2 - 50, display->h - 36, 80,
+		DrawUtf8(display, panel.x + panel_extent - 88, display->h - 36, 80,
 			line_h, "more", 0x80, 0x80, 0x90);
 }
 
@@ -2321,6 +2319,7 @@ static RState HelpInput(Uint8 button, unsigned short *flags)
 	switch (button)
 	{
 		case SDL_CONTROLLER_BUTTON_B:
+		case SDL_CONTROLLER_BUTTON_START:
 			ListNavStop();
 			g_help_active = false;
 			*flags |= FLAG_RENDER;
@@ -2781,9 +2780,11 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 						if (g_select_button_held)
 							g_select_chord_used = true;
 						else if (g_state == NORMAL)
-							g_state = OpenTOCPanel( rtd, &flags );
+							g_state = OpenHelpPanel( &flags );
 						else if (g_state == TOC)
 							g_state = TOCInput( rtd, button, &flags );
+						else if (g_state == HELP)
+							g_state = HelpInput( button, &flags );
 						break;
 					}
 					if (button == SDL_CONTROLLER_BUTTON_GUIDE)
@@ -2841,8 +2842,7 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 						g_select_button_held = false;
 						if (!g_select_chord_used)
 						{
-							if (g_state == HELP) { ListNavStop(); g_help_active = false; g_state = NORMAL; flags |= FLAG_RENDER; }
-							else g_state = OpenHelpPanel( &flags );
+							g_state = OpenTOCPanel( rtd, &flags );
 						}
 						g_select_chord_used = false;
 					}

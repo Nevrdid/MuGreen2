@@ -1111,7 +1111,7 @@ static void RenderPageWarning(SDL_Surface *display, Green_Document *doc,
 		SDL_Rect marker = { x2 - 18, y1 + 4, 14, 14 };
 		SDL_FillRect(display, &marker, SDL_MapRGB(display->format, 0xD0, 0x90, 0x20));
 		DrawString(display, marker.x + 3, marker.y + 1, "!",
-			SDL_MapRGB(display->format, 0x10, 0x10, 0x10));
+			SDL_MapRGB(display->format, 0x00, 0x00, 0x00));
 	}
 	if (db_take_page_warning(doc->doc, page))
 	{
@@ -1646,9 +1646,9 @@ static int	Render( Green_RTD *rtd, int *failed_page )
 			}
 		}
 		SDL_FillRect(display, NULL, SDL_MapRGB(display->format,
-			rtd->night ? 0x10 : rtd->c_background.r,
-			rtd->night ? 0x10 : rtd->c_background.g,
-			rtd->night ? 0x10 : rtd->c_background.b));
+			rtd->night ? 0x00 : rtd->c_background.r,
+			rtd->night ? 0x00 : rtd->c_background.g,
+			rtd->night ? 0x00 : rtd->c_background.b));
 		if (!(rtd->side_by_side && doc->page_count > 1
 			&& RenderLogicalPDFSpread(rtd, display, failed_page)))
 			(void)RenderLogicalPDFPage(rtd, display, failed_page);

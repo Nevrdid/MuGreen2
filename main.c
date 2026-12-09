@@ -197,9 +197,9 @@ int	main( int argc, char *argv[] )
 	
 	rtd.flags = 0;
 	rtd.doc = NULL;
-	rtd.c_background.r = 0x30;
-	rtd.c_background.g = 0xD0;
-	rtd.c_background.b = 0x30;
+	rtd.c_background.r = 0xFF;
+	rtd.c_background.g = 0xFF;
+	rtd.c_background.b = 0xFF;
 	rtd.c_background.a = 0xFF;
 	rtd.fit_method = WIDTH;
 	rtd.step = 0.9;

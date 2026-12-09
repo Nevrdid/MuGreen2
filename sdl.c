@@ -177,19 +177,6 @@ static SDL_Surface *DrawSurface(void);
 static Uint8 *DstPixel(SDL_Surface *d, int lx, int ly);
 void DrawString(SDL_Surface *display, int x, int y, const char *str, Uint32 color);
 
-typedef struct {
-	SDL_Surface *surface;
-	db_text_item item;
-	char *owned_text;
-} PendingUIText;
-
-static PendingUIText *g_pending_ui_text;
-static int g_pending_ui_text_count;
-static int g_pending_ui_text_capacity;
-
-static void QueueUIText(SDL_Surface *display, int x, int y, int max_width,
-	int line_height, int font_size, const char *text, Uint8 r, Uint8 g, Uint8 b);
-static void FlushUIText(SDL_Surface *display, db_doc *doc);
 static void DrawStringBitmap(SDL_Surface *display, int x, int y,
 	const char *str, Uint32 color);
 static void DrawUtf8Bitmap(SDL_Surface *display, int x, int y, int max_w,
@@ -473,138 +460,19 @@ static void DrawUtf8Bitmap(SDL_Surface *display, int x, int y, int max_w,
 		SDL_MapRGB(display->format, r, g, b));
 }
 
-static void QueueUIText(SDL_Surface *display, int x, int y, int max_width,
-	int line_height, int font_size, const char *text, Uint8 r, Uint8 g, Uint8 b)
-{
-	SDL_Rect clip;
-	PendingUIText *grown;
-	char *copy;
-	int right, bottom;
-
-	if (!display || !text || !*text || line_height <= 0)
-		return;
-	SDL_GetClipRect(display, &clip);
-	right = clip.x + clip.w;
-	bottom = clip.y + clip.h;
-	if (x < clip.x || y < clip.y || x >= right || y >= bottom)
-		return;
-	if (max_width <= 0 || max_width > right - x)
-		max_width = right - x;
-	if (line_height > bottom - y)
-		line_height = bottom - y;
-	if (max_width <= 0 || line_height <= 0)
-		return;
-	copy = strdup(text);
-	if (!copy) {
-		DrawUtf8Bitmap(display, x, y, max_width, line_height, text, r, g, b);
-		return;
-	}
-	if (g_pending_ui_text_count == g_pending_ui_text_capacity) {
-		int capacity = g_pending_ui_text_capacity
-			? g_pending_ui_text_capacity * 2 : 32;
-		grown = realloc(g_pending_ui_text,
-			(size_t)capacity * sizeof(*grown));
-		if (!grown) {
-			free(copy);
-			DrawUtf8Bitmap(display, x, y, max_width, line_height, text, r, g, b);
-			return;
-		}
-		g_pending_ui_text = grown;
-		g_pending_ui_text_capacity = capacity;
-	}
-	{
-		PendingUIText *pending = &g_pending_ui_text[g_pending_ui_text_count++];
-		pending->surface = display;
-		pending->owned_text = copy;
-		pending->item.text = copy;
-		pending->item.x = x;
-		pending->item.y = y;
-		pending->item.max_width = max_width;
-		pending->item.line_height = line_height;
-		pending->item.font_size = font_size;
-		pending->item.r = r;
-		pending->item.g = g;
-		pending->item.b = b;
-	}
-}
-
-static void FlushUIText(SDL_Surface *display, db_doc *doc)
-{
-	db_text_item *items = NULL;
-	unsigned char *rgba = NULL;
-	SDL_Surface *text_surface = NULL;
-	int count = 0, i, out = 0, stride = 0;
-	int result = -1;
-
-	if (!display || !g_pending_ui_text_count)
-		return;
-	for (i = 0; i < g_pending_ui_text_count; i++)
-		if (g_pending_ui_text[i].surface == display)
-			count++;
-	if (!count)
-		return;
-	items = malloc((size_t)count * sizeof(*items));
-	if (items) {
-		int n = 0;
-		for (i = 0; i < g_pending_ui_text_count; i++)
-			if (g_pending_ui_text[i].surface == display)
-				items[n++] = g_pending_ui_text[i].item;
-		if (doc)
-			result = db_render_ui_text(doc, display->w, display->h,
-				items, count, &rgba, &stride);
-	}
-	if (result == 0 && rgba) {
-		text_surface = SDL_CreateRGBSurfaceWithFormatFrom(rgba,
-			display->w, display->h, 32, stride, SDL_PIXELFORMAT_RGBA32);
-		if (text_surface) {
-			if (SDL_SetSurfaceBlendMode(text_surface, SDL_BLENDMODE_BLEND) != 0
-				|| SDL_BlitSurface(text_surface, NULL, display, NULL) != 0)
-				result = -1;
-			SDL_FreeSurface(text_surface);
-		} else {
-			result = -1;
-		}
-	}
-	if (result != 0) {
-		for (i = 0; i < g_pending_ui_text_count; i++) {
-			PendingUIText *pending = &g_pending_ui_text[i];
-			if (pending->surface == display)
-				DrawUtf8Bitmap(display, pending->item.x, pending->item.y,
-					pending->item.max_width, pending->item.line_height,
-					pending->item.text, pending->item.r,
-					pending->item.g, pending->item.b);
-		}
-	}
-	free(rgba);
-	free(items);
-	for (i = 0; i < g_pending_ui_text_count; i++) {
-		if (g_pending_ui_text[i].surface == display) {
-			free(g_pending_ui_text[i].owned_text);
-			continue;
-		}
-		if (out != i)
-			g_pending_ui_text[out] = g_pending_ui_text[i];
-		out++;
-	}
-	g_pending_ui_text_count = out;
-}
-
 void DrawString(SDL_Surface *display, int x, int y, const char *str, Uint32 color)
 {
-	Uint8 r, g, b;
-	if (!display || !str)
-		return;
-	SDL_GetRGB(color, display->format, &r, &g, &b);
-	QueueUIText(display, x, y, display->w - x, 14, 14, str, r, g, b);
+	DrawStringBitmap(display, x, y, str, color);
 }
 
-/* Queue the complete UTF-8 string; MuPDF handles shaping, bidi and fallback. */
+/* Retain the previous lightweight ASCII-only UI renderer while the Unicode
+ * implementation is redesigned around cached text surfaces. */
 static int DrawUtf8(SDL_Surface *display, int x, int y, int max_w, int line_h,
 	const char *utf8, Uint8 r, Uint8 g, Uint8 b)
 {
 	if (!utf8 || !*utf8 || max_w <= 0 || line_h < 8)
 		return 0;
-	QueueUIText(display, x, y, max_w, line_h, 14, utf8, r, g, b);
+	DrawUtf8Bitmap(display, x, y, max_w, line_h, utf8, r, g, b);
 	return line_h;
 }
 
@@ -1917,8 +1785,6 @@ static int	Render( ErmReader_RTD *rtd, int *failed_page )
 				rtd->c_background.r, rtd->c_background.g, rtd->c_background.b));
 	}
 
-	if (ErmReader_IsDocValid(rtd))
-		FlushUIText(display, rtd->doc->doc);
 
 	if (ErmReader_IsDocValid(rtd) && g_page_indicator_pending)
 	{
@@ -1939,8 +1805,6 @@ static int	Render( ErmReader_RTD *rtd, int *failed_page )
 		if (g_state == NORMAL && g_action_message[0] && g_action_message_until
 			&& !SDL_TICKS_PASSED(SDL_GetTicks(), g_action_message_until))
 			RenderActionMessage(g_overlay_fb);
-		if (ErmReader_IsDocValid(rtd))
-			FlushUIText(g_overlay_fb, rtd->doc->doc);
 	}
 	Present();
 	return *failed_page >= 0 ? -1 : 0;

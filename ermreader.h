@@ -73,6 +73,8 @@ typedef struct {
 	int help_panel_width;
 	/* Shared UI font size in framebuffer pixels (independent of reading text). */
 	int gui_font_size;
+	/* Reflowable book typography, in MuPDF points. */
+	int reading_font_size;
 	/* Explicit command-line startup overrides; applied after restoring document state. */
 	int startup_rotation;
 	bool startup_rotation_set;

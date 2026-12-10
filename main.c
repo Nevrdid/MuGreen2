@@ -207,6 +207,7 @@ int	main( int argc, char *argv[] )
 	rtd.toc_panel_width = 60;
 	rtd.help_panel_width = 60;
 	rtd.gui_font_size = 21;
+	rtd.reading_font_size = 12;
 	rtd.spread_vertical = false;
 	rtd.cover_page_offset = false;
 	rtd.xbox_layout = true;

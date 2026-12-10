@@ -94,9 +94,6 @@ static bool	g_zoom_repeated = false;
 static Uint32	g_zoom_next = 0;
 #define ZOOM_REPEAT_DELAY_MS	300
 #define ZOOM_REPEAT_RATE_MS	100
-/* L2/R2 are optional trigger-axis bindings. */
-static bool	g_l2_held = false;
-static bool	g_r2_held = false;
 
 /* Physical display mounting correction, independent of document rotation. */
 static int	g_display_rotation = 0;
@@ -133,12 +130,10 @@ static const char	*g_help_lines[] = {
 	"Select+Right   Rotate anti-clockwise",
 	"X / Y          Zoom in / zoom out",
 	"L1 / R1        Previous / next in reading order",
-	"L2 / R2        Jump -10 / +10 pages (optional)",
 	"Start          Open main menu",
 	"TOC: L1/R1 narrow/widen; Help: L1/R1 widen/narrow (20-100%)",
 	"Select         Tap: table of contents / hold: Hotkey",
 	"B              Exit reader / close menu or panel",
-	"Guide          Exit / dismiss overlay (optional)",
 	"",
 	"Reader shortcuts (hold Select in reading view)",
 	"",
@@ -169,7 +164,6 @@ static const char	*g_help_lines[] = {
 	"",
 	"Layout: -controller-layout=nintendo|xbox",
 	"Rotate face buttons: -face-button-rotation (default: off)",
-	"L2 / R2        Page jumps (if supported)",
 	"",
 	"About ermReader",
 	"Version " ERMREADER_VERSION,
@@ -1528,12 +1522,12 @@ static int LogicalSpreadOrderReversed(ErmReader_RTD *rtd)
     return !rtd->spread_vertical && rtd->right_to_left;
 }
 
-/* L1/R1 and L2/R2 have their own rotation/RTL progression rules.
+/* L1/R1 have their own rotation/RTL progression rules.
  * The D-pad is already mapped to logical reader directions before page turns. */
-static int LogicalShoulderPageDelta(ErmReader_RTD *rtd, int left, int count)
+static int LogicalShoulderPageDelta(ErmReader_RTD *rtd, int left)
 {
 	int rotation = rtd->doc->rotation & 3;
-	int delta = left ? -count : count;
+	int delta = left ? -1 : 1;
 
 	/* L/R swap at 90 and 180 degrees. RTL reverses them only at 0 and 180. */
 	if (rotation == 1 || rotation == 2)
@@ -1549,9 +1543,9 @@ static int LogicalPDFPageDelta(ErmReader_RTD *rtd, Uint8 button)
 
 	switch (button) {
 		case SDL_CONTROLLER_BUTTON_LEFTSHOULDER:
-			return LogicalShoulderPageDelta(rtd, 1, 1);
+			return LogicalShoulderPageDelta(rtd, 1);
 		case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER:
-			return LogicalShoulderPageDelta(rtd, 0, 1);
+			return LogicalShoulderPageDelta(rtd, 0);
 		case SDL_CONTROLLER_BUTTON_DPAD_LEFT:
 		case SDL_CONTROLLER_BUTTON_DPAD_UP:
 			page_delta = -1;
@@ -2383,62 +2377,6 @@ static void SetLogicalPageStart(ErmReader_RTD *rtd, SDL_Surface *display)
 /* Scroll in screen directions and change pages at the corresponding edges. */
 
 
-static void SkipPages(ErmReader_Document *doc, ErmReader_RTD *rtd, int delta,
-	unsigned short *flags)
-{
-	int page, max_x, max_y;
-
-	if (!doc)
-		return;
-	page = doc->page_cur + (rtd->right_to_left ? -delta : delta);
-	if (page < 0) page = 0;
-	else if (page >= doc->page_count) page = doc->page_count - 1;
-	if (page == doc->page_cur || !ErmReader_GotoPage(doc, page, false))
-		return;
-
-	if (rtd->side_by_side && doc->page_count > 1)
-	{
-		int lp, rp, lw, lh, rw, rh, vertical;
-		double scale;
-		if (GetLogicalSpreadMetrics(rtd, DrawSurface(), &scale,
-			&lp, &rp, &lw, &lh, &rw, &rh, &vertical))
-		{
-			int spread_w = vertical ? (lw > rw ? lw : rw) : lw + rw;
-			int spread_h = vertical ? lh + rh : (lh > rh ? lh : rh);
-			max_x = spread_w > DrawSurface()->w ? spread_w - DrawSurface()->w : 0;
-			max_y = spread_h > DrawSurface()->h ? spread_h - DrawSurface()->h : 0;
-		}
-		else
-		{
-			int page_w, page_h;
-			if (db_device_size(doc->doc, doc->page_cur,
-				(float)LogicalPDFPageScale(rtd, DrawSurface()), &page_w, &page_h))
-			{
-				*flags |= FLAG_RENDER;
-				return;
-			}
-			max_x = page_w > DrawSurface()->w ? page_w - DrawSurface()->w : 0;
-			max_y = page_h > DrawSurface()->h ? page_h - DrawSurface()->h : 0;
-		}
-	}
-	else
-	{
-		int page_w, page_h;
-		if (db_device_size(doc->doc, doc->page_cur,
-			(float)LogicalPDFPageScale(rtd, DrawSurface()),  &page_w, &page_h))
-		{
-			*flags |= FLAG_RENDER;
-			return;
-		}
-		max_x = page_w > DrawSurface()->w ? page_w - DrawSurface()->w : 0;
-		max_y = page_h > DrawSurface()->h ? page_h - DrawSurface()->h : 0;
-	}
-	if (doc->xoffset < 0) doc->xoffset = 0;
-	if (doc->yoffset < 0) doc->yoffset = 0;
-	if (doc->xoffset > max_x) doc->xoffset = max_x;
-	if (doc->yoffset > max_y) doc->yoffset = max_y;
-	*flags |= FLAG_RENDER;
-}
 
 static void HelpStepSelection(int dir, int height)
 {
@@ -3295,14 +3233,6 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 						else if (g_state == HELP) g_state = HelpInput(rtd, button, &flags);
 						break;
 					}
-					if (button == SDL_CONTROLLER_BUTTON_GUIDE)
-					{
-						StopHeldZoom();
-						if (g_state != NORMAL || g_toc_active || g_help_active)
-						{ ListNavStop(); g_state = NORMAL; g_toc_active = g_help_active = false; flags |= FLAG_RENDER; }
-						else CloseCurrentFile( rtd, &flags );
-						break;
-					}
 					if (button == SDL_CONTROLLER_BUTTON_B && !g_select_button_held && g_state == NORMAL)
 					{
 						ListNavStop();
@@ -3382,20 +3312,6 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 					}
 					break;
 				}
-				case SDL_CONTROLLERAXISMOTION:
-					if (event.caxis.axis == SDL_CONTROLLER_AXIS_TRIGGERLEFT || event.caxis.axis == SDL_CONTROLLER_AXIS_TRIGGERRIGHT)
-					{
-						bool left = event.caxis.axis == SDL_CONTROLLER_AXIS_TRIGGERLEFT;
-						bool *held = left ? &g_l2_held : &g_r2_held;
-						bool down = event.caxis.value > 16000;
-						if (down && !*held && !g_select_button_held && g_state == NORMAL && ErmReader_IsDocValid( rtd ))
-						{
-							int delta = LogicalShoulderPageDelta(rtd, left, 10);
-							SkipPages(rtd->doc, rtd, delta, &flags);
-						}
-						*held = down;
-					}
-					break;
 				case SDL_WINDOWEVENT:
 					if (event.window.event == SDL_WINDOWEVENT_SIZE_CHANGED)
 					{

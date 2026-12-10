@@ -46,12 +46,6 @@ static int g_font_catalog_scanned;
 
 static void load_user_css(fz_context *ctx);
 
-/* MuPDF 1.24.11 keeps parsed EPUB chapter HTML in a document-keyed store.
- * This internal MuPDF function purges those entries so a new user stylesheet
- * is used when the chapters are parsed again. It is not in the public headers,
- * but is exported by the HTML-enabled MuPDF library built by build-mupdf.sh. */
-extern void fz_purge_stored_html(fz_context *ctx, void *doc);
-
 static const char *builtin_css_family(const char *font)
 {
     if (!font) return NULL;
@@ -251,7 +245,7 @@ static char *font_file_uri(const char *path)
 /* Optional user CSS is combined with the selected reading font. The selected
  * family is appended with !important so it takes precedence over publication
  * styling; MuPDF still supplies glyph fallback for characters it lacks. */
-static void load_user_css(fz_context *ctx)
+static char *build_user_css(void)
 {
 	const char *path = getenv("ERMREADER_USER_CSS");
 	FILE *file = NULL;
@@ -386,10 +380,7 @@ static void load_user_css(fz_context *ctx)
 				used += strlen(font_css);
 			}
 			combined[used] = 0;
-			fz_try(ctx)
-				fz_set_user_css(ctx, combined);
-			fz_catch(ctx)
-				fprintf(stderr, "ermReader: cannot apply user/reading font CSS: %s\n", fz_caught_message(ctx));
+
 		}
 		else
 			fprintf(stderr, "ermReader: out of memory combining user CSS and reading font\n");
@@ -699,6 +690,7 @@ int db_layout(db_doc *d, int *page, float width, float height, float em)
 	fz_location location;
 	unsigned char *errors = NULL, *warnings = NULL, *bounds_valid = NULL;
 	fz_rect *bounds = NULL;
+	char *style_css = NULL;
 	int old_page, new_count = 0, new_page = 0, ok = 1;
 
 	if (!d || !page || !isfinite(width) || !isfinite(height) || !isfinite(em)
@@ -721,16 +713,17 @@ int db_layout(db_doc *d, int *page, float width, float height, float em)
 	fz_var(warnings);
 	fz_var(bounds);
 	fz_var(bounds_valid);
+	fz_var(style_css);
 	fz_try(ctx)
 	{
 		if (old_page >= 0)
 			bookmark = fz_make_bookmark(ctx, d->doc,
 				fz_location_from_page_number(ctx, d->doc, old_page));
-		/* MuPDF 1.24 reads user CSS when parsing EPUB chapter HTML, but
-		 * caches parsed chapters per document. A layout alone only invalidates
-		 * pagination; purge the old chapter HTML so it is reparsed with the
-		 * newly configured context CSS. Keep the bookmark across that purge. */
-		fz_purge_stored_html(ctx, d->doc);
+		/* Style the existing reflowable document before laying it out.
+		 * MuPDF's EPUB style callback invalidates its parsed chapter cache when
+		 * this stylesheet changes. The bookmark was made before styling. */
+		style_css = build_user_css();
+		fz_style_document(ctx, d->doc, 1, style_css);
 		fz_layout_document(ctx, d->doc, width, height, em);
 		new_count = fz_count_pages(ctx, d->doc);
 		if (new_count <= 0)
@@ -749,6 +742,8 @@ int db_layout(db_doc *d, int *page, float width, float height, float em)
 		set_error(d, fz_caught_message(ctx));
 		ok = 0;
 	}
+	free(style_css);
+	style_css = NULL;
 	if (!ok)
 	{
 		free(errors);

@@ -71,6 +71,8 @@ typedef struct {
 	/* Persistent overlay widths as percentages of the viewport. */
 	int toc_panel_width;
 	int help_panel_width;
+	/* Shared UI font size in framebuffer pixels (independent of reading text). */
+	int gui_font_size;
 	/* Explicit command-line startup overrides; applied after restoring document state. */
 	int startup_rotation;
 	bool startup_rotation_set;

@@ -33,9 +33,11 @@ struct db_doc {
 	fz_display_list	*list;
 	int		list_page;
 	fz_rect		bounds;		/* page bounds (may not start at 0,0) */
+	char		*path;
 };
 
 static fz_context *g_ctx;
+static fz_context *g_ui_ctx;
 static int   g_refs;
 static size_t g_store = 32u << 20;
 static int   g_aa = 8;
@@ -406,20 +408,24 @@ static fz_context *ctx_acquire(void)
 	if (!g_ctx)
 	{
 		fz_context *c = fz_new_context(NULL, NULL, g_store);
-		if (!c)
-			return NULL;
-		fz_try(c)
-		{
+		fz_context *ui = NULL;
+		if (!c) return NULL;
+		fz_try(c) {
 			fz_register_document_handlers(c);
 			fz_set_aa_level(c, g_aa);
 			load_user_css(c);
+			ui = fz_new_context(NULL, NULL, g_store);
+			if (!ui) fz_throw(c, FZ_ERROR_GENERIC, "could not initialise GUI text context");
+			fz_register_document_handlers(ui);
+			fz_set_aa_level(ui, g_aa);
 		}
-		fz_catch(c)
-		{
+		fz_catch(c) {
+			if (ui) fz_drop_context(ui);
 			fz_drop_context(c);
 			return NULL;
 		}
 		g_ctx = c;
+		g_ui_ctx = ui;
 	}
 	g_refs++;
 	return g_ctx;
@@ -431,6 +437,8 @@ static void ctx_release(void)
 	{
 		fz_drop_context(g_ctx);
 		g_ctx = NULL;
+		if (g_ui_ctx) fz_drop_context(g_ui_ctx);
+		g_ui_ctx = NULL;
 		g_refs = 0;
 	}
 }
@@ -555,6 +563,8 @@ db_open_result db_open(const char *path, db_doc **out, char *message, size_t mes
 	}
 	d->ctx = ctx;
 	d->list_page = -1;
+	d->path = strdup(p);
+	if (!d->path) { free(d); free(p); ctx_release(); copy_message(message, message_size, "out of memory storing document path"); return DB_OPEN_NO_MEMORY; }
 	fz_var(password_required);
 	fz_var(tracking_alloc_failed);
 	fz_try(ctx)
@@ -588,7 +598,9 @@ db_open_result db_open(const char *path, db_doc **out, char *message, size_t mes
 		copy_message(message, message_size, fz_caught_message(ctx));
 		if (d->doc)
 			fz_drop_document(ctx, d->doc);
-		free(d->page_errors);
+		free(d->path);
+		free(d->path);
+	free(d->page_errors);
 		free(d->page_warning_reported);
 		free(d->page_bounds);
 		free(d->page_bounds_valid);
@@ -1106,33 +1118,6 @@ static const unsigned char *ui_utf8_next(const unsigned char *p, int *rune)
 	return p + 1;
 }
 
-static int ui_estimate_glyph_width(int rune, int font_size)
-{
-	if (rune == 0x200C || rune == 0x200D
-		|| (rune >= 0x0300 && rune <= 0x036F)
-		|| (rune >= 0x1AB0 && rune <= 0x1AFF)
-		|| (rune >= 0x1DC0 && rune <= 0x1DFF)
-		|| (rune >= 0x20D0 && rune <= 0x20FF)
-		|| (rune >= 0xFE00 && rune <= 0xFE0F)
-		|| (rune >= 0xFE20 && rune <= 0xFE2F))
-		return 0;
-	if ((rune >= 0x1100 && rune <= 0x11FF)
-		|| (rune >= 0x2E80 && rune <= 0xA4CF)
-		|| (rune >= 0xAC00 && rune <= 0xD7AF)
-		|| (rune >= 0xF900 && rune <= 0xFAFF)
-		|| (rune >= 0xFE10 && rune <= 0xFE6F)
-		|| (rune >= 0xFF00 && rune <= 0xFF60)
-		|| (rune >= 0x1F300 && rune <= 0x1FAFF))
-		return font_size;
-	if (rune == ' ' || rune == '\t' || rune == 0x00A0)
-		return (font_size + 2) / 3;
-	if (rune < 128 && strchr("ilI.,'!:;|", rune))
-		return (font_size + 2) / 3;
-	if (rune < 128 && strchr("MW@#", rune))
-		return (font_size * 4 + 4) / 5;
-	return (font_size * 3 + 2) / 5;
-}
-
 static int ui_html_append_escaped(ui_html_builder *b, const char *text,
 	int max_width, int font_size)
 {
@@ -1214,11 +1199,11 @@ int db_render_ui_text(db_doc *d, int width, int height,
 	if (!count)
 		return 0;
 
-	ctx = d->ctx;
+	ctx = g_ui_ctx ? g_ui_ctx : d->ctx;
 	if (ui_html_appendf(&html,
 		"<!doctype html><html><head><meta charset=\"utf-8\"><style>"
 		"@page{margin:0;}html,body{margin:0;padding:0;width:100%%;height:100%%;"
-		"background-color:transparent;}body{display:block;}"
+		"background-color:transparent;}body{display:block;font-family:sans-serif;}"
 		"</style></head><body style=\"width:%dpx;height:%dpx;\">",
 		width, height))
 		goto memory_error;
@@ -1251,7 +1236,7 @@ int db_render_ui_text(db_doc *d, int width, int height,
 			if (ui_html_appendf(&html,
 				"<div style=\"display:block;margin-top:%dpx;margin-left:%dpx;"
 				"margin-right:0;margin-bottom:0;padding:0;width:%dpx;height:%dpx;"
-				"white-space:nowrap;font-family:inherit;font-size:%dpx;"
+				"white-space:nowrap;overflow:hidden;font-family:inherit;font-size:%dpx;"
 				"line-height:%dpx;color:#%02X%02X%02X;\">",
 				margin_top, x, max_width, line_height, font_size,
 				line_height, item->r, item->g, item->b)

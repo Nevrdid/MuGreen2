@@ -2458,7 +2458,7 @@ static void SkipPages(ErmReader_Document *doc, ErmReader_RTD *rtd, int delta,
 static void HelpStepSelection(int dir, int height)
 {
 	int count = HelpVisibleLineCount();
-	int visible = (height - 88) / 36;
+	int visible = (height - GuiScale(88)) / GuiScale(36);
 	int max_scroll;
 	if (visible < 1) visible = 1;
 	if (dir > 0 && g_help_selected < count - 1)
@@ -2492,7 +2492,7 @@ static void HelpListNavStart(Uint8 button, int dir)
 
 static int HelpMaxScrollForHeight(int height)
 {
-	int visible = (height - 88) / 36;
+	int visible = (height - GuiScale(88)) / GuiScale(36);
 	int count = HelpVisibleLineCount();
 	if (visible < 1) visible = 1;
 	return count > visible ? count - visible : 0;
@@ -2642,9 +2642,9 @@ static void RenderOptionsPanel(SDL_Surface *display, ErmReader_RTD *rtd)
 	};
 	const char *values[10];
 
-	if (panel_w < 360) panel_w = display->w - 24;
-	if (panel_w > 560) panel_w = 560;
-	if (panel_h > display->h - 24) panel_h = display->h - 24;
+	if (panel_w < GuiScale(360)) panel_w = display->w - GuiScale(24);
+	if (panel_w > GuiScale(560)) panel_w = GuiScale(560);
+	if (panel_h > display->h - GuiScale(24)) panel_h = display->h - GuiScale(24);
 	x = (display->w - panel_w) / 2;
 	y = (display->h - panel_h) / 2;
 	row_y = y + GuiScale(78);
@@ -2668,10 +2668,10 @@ static void RenderOptionsPanel(SDL_Surface *display, ErmReader_RTD *rtd)
 	SDL_FillRect(display, &panel,
 		SDL_MapRGBA(display->format, 0x30, 0x30, 0x30, 0xF4));
 	border = panel;
-	border.h = 2;
+	border.h = GuiScale(2);
 	SDL_FillRect(display, &border,
 		SDL_MapRGBA(display->format, 0x88, 0x88, 0x98, 0xFF));
-	border.y = y + panel_h - 2;
+	border.y = y + panel_h - GuiScale(2);
 	SDL_FillRect(display, &border,
 		SDL_MapRGBA(display->format, 0x88, 0x88, 0x98, 0xFF));
 

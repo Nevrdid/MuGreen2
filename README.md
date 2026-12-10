@@ -29,7 +29,7 @@ This is a single-document reader for Linux devices. The build supports AArch64, 
 | L2 / R2 | Jump -10 / +10 pages (optional) |
 | Start | Open the centered main menu (Options / Help / Exit) |
 | Select | Open / close the table of contents; hold as a modifier |
-| B | Exit reader; cancel / close TOC or Help |
+| B | Exit reader; close the main menu / panel (Options returns to menu) |
 | Guide | Exit (optional) |
 | Select + B | Toggle night mode |
 | Select + X | Toggle cover-page offset (page 1 alone, then 2–3, 4–5, etc.) |

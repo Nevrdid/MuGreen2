@@ -261,7 +261,7 @@ static RState	OpenHelpPanel( unsigned short *flags );
 static void	RenderHelp( SDL_Surface *display, ErmReader_RTD *rtd );
 static void RenderHelpContent(SDL_Surface *display, ErmReader_RTD *rtd);
 static void RenderMainMenu(SDL_Surface *display);
-static void RenderOptionsPanel(SDL_Surface *display);
+static void RenderOptionsPanel(SDL_Surface *display, ErmReader_RTD *rtd);
 static RState MainMenuInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags);
 static RState OptionsInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags);
 

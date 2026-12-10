@@ -136,7 +136,7 @@ static const char	*g_help_lines[] = {
 	"Start          Open main menu",
 	"TOC: L1/R1 narrow/widen; Help: L1/R1 widen/narrow (20-100%)",
 	"Select         Tap: table of contents / hold: Hotkey",
-	"B              Exit reader / cancel TOC or help",
+	"B              Exit reader / close menu or panel",
 	"Guide          Exit / dismiss overlay (optional)",
 	"",
 	"Reader shortcuts (hold Select in reading view)",

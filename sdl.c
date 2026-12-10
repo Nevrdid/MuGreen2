@@ -133,7 +133,7 @@ static const char	*g_help_lines[] = {
 	"L1 / R1        Previous / next in reading order",
 	"L2 / R2        Jump -10 / +10 pages (optional)",
 	"Start          Toggle help",
-	"L1 / R1        Narrow / widen the open panel (20-100%)",
+	"TOC: L1/R1 narrow/widen; Help: L1/R1 widen/narrow (20-100%)",
 	"Select         Tap: table of contents / hold: Hotkey",
 	"B              Exit reader / cancel TOC or help",
 	"Guide          Exit / dismiss overlay (optional)",
@@ -1094,7 +1094,7 @@ static void AdjustPanelWidth(ErmReader_RTD *rtd, bool help, int direction, unsig
 {
 	int *width = help ? &rtd->help_panel_width : &rtd->toc_panel_width;
 	if (*width < 20 || *width > 100) *width = 60;
-	*width += direction * 5;
+	*width += direction * 10;
 	if (*width < 20) *width = 20;
 	if (*width > 100) *width = 100;
 	ErmReader_SaveSettings(rtd);
@@ -2532,10 +2532,10 @@ static RState HelpInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags)
 			*flags |= FLAG_RENDER;
 			return NORMAL;
 		case SDL_CONTROLLER_BUTTON_LEFTSHOULDER:
-			AdjustPanelWidth(rtd, true, -1, flags);
+			AdjustPanelWidth(rtd, true, 1, flags);
 			break;
 		case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER:
-			AdjustPanelWidth(rtd, true, 1, flags);
+			AdjustPanelWidth(rtd, true, -1, flags);
 			break;
 		default:
 			dir = HelpScrollDirection(button);

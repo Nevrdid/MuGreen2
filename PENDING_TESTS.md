@@ -92,7 +92,7 @@ A code review or commit is not a build/device test. Record failures only while t
 
 - [ ] Build after the Phase 4 cleanup and latest backend/overlay changes.
 - [ ] Verify the per-page bounds cache on-device and compare spread/page-turn performance with the last known-good build.
-- [ ] If profiling still shows avoidable display-list rebuilds when alternating spread pages, assess a small multi-page display-list cache.
+- [ ] Profile alternating between both pages of a dual-page spread and verify the two-entry display-list LRU avoids rebuilding either page until the cache is displaced; compare page-turn latency and memory use on the Cortex-A53 device.
 - [ ] Profile page-turn latency with different MuPDF store sizes, especially in dual-page mode.
 
 

@@ -930,7 +930,7 @@ static void QueueUITextWithRowHighlightPixels(SDL_Surface *display,
 	} else if (display && highlight_width > 0 && highlight_height > 0) {
 		SDL_Rect box = { highlight_x, y, highlight_width, highlight_height };
 		SDL_FillRect(display, &box, highlight_color);
-		DrawUtf8Pixels(display, x, y, max_width, line_height, font_size,
+		DrawUtf8Pixels(display, x, y, max_width, GuiScale(line_height), font_size,
 			text, r, g, b);
 	}
 }
@@ -2615,7 +2615,7 @@ static void RenderMainMenu(SDL_Surface *display)
 		int item_y = row_y + i * row_gap;
 		if (i == g_main_menu_selection)
 			QueueUITextWithRowHighlightPixels(display, x + pad, item_y,
-				panel_w - 2 * pad, GuiScale(30), GuiScale(22), items[i], 0xFF, 0xFF, 0x00,
+				panel_w - 2 * pad, 30, 22, items[i], 0xFF, 0xFF, 0x00,
 				x + GuiScale(12), panel_w - GuiScale(24), GuiScale(34), selected);
 		else
 			DrawUtf8Pixels(display, x + pad, item_y, panel_w - 2 * pad,
@@ -2685,7 +2685,7 @@ static void RenderOptionsPanel(SDL_Surface *display, ErmReader_RTD *rtd)
 			labels[i], values[i]);
 		if (i == g_options_selection)
 			QueueUITextWithRowHighlightPixels(display, x + pad, item_y,
-				panel_w - 2 * pad, GuiScale(28), GuiScale(19), row_text[i], 0xFF, 0xFF, 0x00,
+				panel_w - 2 * pad, 28, 19, row_text[i], 0xFF, 0xFF, 0x00,
 				x + GuiScale(12), panel_w - GuiScale(24), GuiScale(32), selected);
 		else
 			DrawUtf8Pixels(display, x + pad, item_y, panel_w - 2 * pad,

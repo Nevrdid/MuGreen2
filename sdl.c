@@ -3022,20 +3022,25 @@ static void SelectChord(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags)
 		case SDL_CONTROLLER_BUTTON_DPAD_RIGHT:
 			if (db_cycle_reading_font(button == SDL_CONTROLLER_BUTTON_DPAD_LEFT ? -1 : 1) == 0) {
 				const char *family = db_get_reading_font();
+				char message[80];
 				if (family) {
 					snprintf(rtd->reading_font, sizeof(rtd->reading_font), "%s", family);
 					ErmReader_SaveSettings(rtd);
 				}
-				{
-					char message[192];
-					snprintf(message, sizeof(message), "Font: %s",
-						family ? family : "Default");
-					ShowActionMessage(message);
-				}
 				if (doc && db_is_reflowable(doc->doc)) {
 					if (ReopenDocumentForFont(rtd, display) == 0)
-						*flags |= FLAG_RENDER;
+						snprintf(message, sizeof(message), "Font: %.68s",
+							family ? family : "Default");
+					else
+						snprintf(message, sizeof(message), "Font change failed");
+				} else {
+					snprintf(message, sizeof(message), "Font: %.68s",
+						family ? family : "Default");
 				}
+				/* Queue the feedback after the reopen/layout operation and
+				 * request a frame even when the document is fixed-layout. */
+				ShowActionMessage(message);
+				*flags |= FLAG_RENDER;
 			}
 			break;
 		case SDL_CONTROLLER_BUTTON_DPAD_UP:

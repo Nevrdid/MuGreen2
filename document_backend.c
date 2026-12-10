@@ -697,11 +697,12 @@ int db_layout(db_doc *d, int *page, float width, float height, float em)
 {
 	fz_context *ctx;
 	fz_bookmark bookmark = 0;
-	fz_location location;
+	fz_location old_location, location;
 	unsigned char *errors = NULL, *warnings = NULL, *bounds_valid = NULL;
 	fz_rect *bounds = NULL;
 	char *style_css = NULL;
-	int old_page, new_count = 0, new_page = 0, ok = 1;
+	int old_page, old_chapter_pages = 0;
+	int new_count = 0, new_page = 0, ok = 1;
 
 	if (!d || !page || !isfinite(width) || !isfinite(height) || !isfinite(em)
 		|| width <= 0 || height <= 0 || em <= 0)
@@ -713,6 +714,9 @@ int db_layout(db_doc *d, int *page, float width, float height, float em)
 	old_page = *page;
 	if (old_page < 0) old_page = 0;
 	if (old_page >= d->page_count) old_page = d->page_count - 1;
+	old_location = fz_location_from_page_number(ctx, d->doc, old_page);
+	if (old_location.chapter >= 0)
+		old_chapter_pages = fz_count_chapter_pages(ctx, d->doc, old_location.chapter);
 	/* Any cached display list and page geometry belong to the old layout. */
 	drop_list(d);
 	fz_var(bookmark);
@@ -727,8 +731,7 @@ int db_layout(db_doc *d, int *page, float width, float height, float em)
 	fz_try(ctx)
 	{
 		if (old_page >= 0)
-			bookmark = fz_make_bookmark(ctx, d->doc,
-				fz_location_from_page_number(ctx, d->doc, old_page));
+			bookmark = fz_make_bookmark(ctx, d->doc, old_location);
 		/* Style the existing reflowable document before laying it out.
 		 * MuPDF's EPUB style callback invalidates its parsed chapter cache when
 		 * this stylesheet changes. The bookmark was made before styling. */
@@ -746,6 +749,29 @@ int db_layout(db_doc *d, int *page, float width, float height, float em)
 			fz_throw(ctx, FZ_ERROR_GENERIC, "out of memory updating layout metadata");
 		location = fz_lookup_bookmark(ctx, d->doc, bookmark);
 		new_page = fz_page_number_from_location(ctx, d->doc, location);
+		/* EPUB bookmarks point into parsed HTML flow nodes. A stylesheet
+		 * change discards those nodes, so the bookmark cannot be resolved
+		 * against the rebuilt chapter HTML. Preserve the same chapter and
+		 * relative position within it as a stable fallback. */
+		if (new_page < 0 && old_location.chapter >= 0) {
+			int chapters = fz_count_chapters(ctx, d->doc);
+			int chapter = old_location.chapter;
+			if (chapter >= chapters)
+				chapter = chapters - 1;
+			if (chapter >= 0) {
+				int chapter_pages = fz_count_chapter_pages(ctx, d->doc, chapter);
+				if (chapter_pages > 0) {
+					int chapter_page = 0;
+					if (old_chapter_pages > 1 && chapter_pages > 1)
+						chapter_page = (int)(((double)old_location.page
+							/ (old_chapter_pages - 1)) * (chapter_pages - 1) + 0.5);
+					if (chapter_page >= chapter_pages)
+						chapter_page = chapter_pages - 1;
+					location = fz_make_location(chapter, chapter_page);
+					new_page = fz_page_number_from_location(ctx, d->doc, location);
+				}
+			}
+		}
 	}
 	fz_catch(ctx)
 	{

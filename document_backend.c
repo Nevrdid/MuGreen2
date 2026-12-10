@@ -41,6 +41,7 @@ static size_t g_store = 32u << 20;
 static int   g_aa = 8;
 static char *g_reading_font;
 static char *g_font_dir;
+static int g_font_catalog_scanned;
 
 static void load_user_css(fz_context *ctx);
 
@@ -166,14 +167,44 @@ int db_configure_font(const char *font)
 
 int db_cycle_reading_font(int direction)
 {
-	static const char *families[] = { "serif", "sans-serif", "monospace" };
-	int current = 0, i;
-	if (g_reading_font) {
-		for (i = 0; i < 3; i++)
-			if (!strcmp(g_reading_font, families[i])) { current = i; break; }
+	static const char *builtins[] = { "serif", "sans-serif", "monospace" };
+	const char **families;
+	size_t count = 3, i, j;
+	int current = 0;
+	if (!g_font_catalog_scanned) {
+		if (!g_font_dir)
+			(void)db_configure_font_dir(NULL);
+		if (g_font_dir)
+			(void)ermreader_font_catalog_scan(g_font_dir);
+		g_font_catalog_scanned = 1;
 	}
-	current = (current + (direction < 0 ? 2 : 1)) % 3;
-	return db_configure_font(families[current]);
+	families = malloc((ermreader_font_catalog_count() + 3) * sizeof(*families));
+	if (!families)
+		return -1;
+	for (i = 0; i < 3; i++)
+		families[i] = builtins[i];
+	for (i = 0; i < ermreader_font_catalog_count(); i++) {
+		const char *name = ermreader_font_catalog_family(i);
+		for (j = 0; j < count; j++)
+			if (!strcasecmp(name, families[j]))
+				break;
+		if (j == count)
+			families[count++] = name;
+	}
+	if (g_reading_font) {
+		for (i = 0; i < count; i++)
+			if (!strcasecmp(g_reading_font, families[i])) {
+				current = (int)i;
+				break;
+			}
+	}
+	current = (current + (direction < 0 ? (int)count - 1 : 1)) % (int)count;
+	i = (size_t)current;
+	{
+		int result = db_configure_font(families[i]);
+		free(families);
+		return result;
+	}
 }
 
 /* Convert an absolute filesystem path to a file URI suitable for CSS. */

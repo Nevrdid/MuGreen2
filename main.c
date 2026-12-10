@@ -463,7 +463,7 @@ int	main( int argc, char *argv[] )
 	}
 	if (db_configure_font( reading_font ? reading_font : (rtd.reading_font[0] ? rtd.reading_font : NULL) ))
 	{
-		fprintf( stderr, "ermReader: invalid or unreadable font: %s\n", reading_font ? reading_font : "" );
+		fprintf( stderr, "ermReader: invalid or unreadable font: %s\n", reading_font ? reading_font : (rtd.reading_font[0] ? rtd.reading_font : "") );
 		return ERMREADER_EXIT_USAGE;
 	}
 	db_configure( mupdf_store_bytes, -1 );

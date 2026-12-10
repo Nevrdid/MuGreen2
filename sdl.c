@@ -56,11 +56,11 @@
 
 typedef enum
 {
-	NORMAL, TOC, HELP
-	
-}	RState;
+	NORMAL, TOC, HELP, MAIN_MENU, OPTIONS
+} RState;
 
 static RState	g_state = NORMAL;
+static void CloseCurrentFile(ErmReader_RTD *rtd, unsigned short *flags);
 
 typedef struct TOCNode
 {
@@ -118,6 +118,8 @@ static Uint32	g_action_message_until = 0;
 static int	g_reader_rotation = 0;
 
 static bool	g_help_active = false;
+static int g_main_menu_selection = 0;
+static int g_options_selection = 0;
 static bool	g_has_presented_frame = false;
 static bool	g_rendered_content_this_frame = false;
 static int	g_help_scroll = 0;
@@ -132,10 +134,10 @@ static const char	*g_help_lines[] = {
 	"X / Y          Zoom in / zoom out",
 	"L1 / R1        Previous / next in reading order",
 	"L2 / R2        Jump -10 / +10 pages (optional)",
-	"Start          Toggle help",
+	"Start          Open main menu",
 	"TOC: L1/R1 narrow/widen; Help: L1/R1 widen/narrow (20-100%)",
 	"Select         Tap: table of contents / hold: Hotkey",
-	"B              Exit reader / cancel TOC or help",
+	"B              Exit reader / close menu or panel",
 	"Guide          Exit / dismiss overlay (optional)",
 	"",
 	"Reader shortcuts (hold Select in reading view)",
@@ -258,6 +260,10 @@ static void DrawUtf8Bitmap(SDL_Surface *display, int x, int y, int max_w,
 static RState	OpenHelpPanel( unsigned short *flags );
 static void	RenderHelp( SDL_Surface *display, ErmReader_RTD *rtd );
 static void RenderHelpContent(SDL_Surface *display, ErmReader_RTD *rtd);
+static void RenderMainMenu(SDL_Surface *display);
+static void RenderOptionsPanel(SDL_Surface *display, ErmReader_RTD *rtd);
+static RState MainMenuInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags);
+static RState OptionsInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags);
 
 static void RenderHelp(SDL_Surface *display, ErmReader_RTD *rtd)
 {
@@ -863,7 +869,9 @@ void DrawString(SDL_Surface *display, int x, int y, const char *str, Uint32 colo
 	DrawStringBitmap(display, x, y, str, color);
 }
 
-/* Queue Unicode labels for one batched MuPDF render per overlay surface. */
+/* Queue Unicode labels for one batched MuPDF render per overlay surface.
+ * db_render_ui_text lays out CSS coordinates at 3/4 scale and rasterizes at
+ * 4/3. Keep this legacy helper for TOC/Help, whose layout uses CSS units. */
 static int DrawUtf8(SDL_Surface *display, int x, int y, int max_w, int line_h,
 	const char *utf8, Uint8 r, Uint8 g, Uint8 b)
 {
@@ -871,6 +879,48 @@ static int DrawUtf8(SDL_Surface *display, int x, int y, int max_w, int line_h,
 		return 0;
 	QueueUIText(display, x, y, max_w, line_h, 21, utf8, r, g, b);
 	return line_h;
+}
+
+/* Menu and dialog geometry is expressed in actual framebuffer pixels, like
+ * SDL_FillRect. Convert only the vertical metrics/font size to the CSS space
+ * used by MuPDF; horizontal coordinates already round-trip unchanged. */
+static int DrawUtf8Pixels(SDL_Surface *display, int x, int y, int max_w,
+	int line_h, int font_size, const char *utf8, Uint8 r, Uint8 g, Uint8 b)
+{
+	int css_y = (y * 3 + 2) / 4;
+	int css_line_h = (line_h * 3 + 2) / 4;
+	int css_font_size = (font_size * 3 + 2) / 4;
+
+	if (!utf8 || !*utf8 || max_w <= 0 || css_line_h < 6)
+		return 0;
+	QueueUIText(display, x, css_y, max_w, css_line_h, css_font_size,
+		utf8, r, g, b);
+	return line_h;
+}
+
+static void QueueUITextWithRowHighlightPixels(SDL_Surface *display,
+	int x, int y, int max_width, int line_height, int font_size,
+	const char *text, Uint8 r, Uint8 g, Uint8 b,
+	int highlight_x, int highlight_width, int highlight_height,
+	Uint32 highlight_color)
+{
+	int before = g_pending_ui_text_count;
+
+	QueueUIText(display, x, (y * 3 + 2) / 4, max_width,
+		(line_height * 3 + 2) / 4, (font_size * 3 + 2) / 4,
+		text, r, g, b);
+	if (g_pending_ui_text_count > before) {
+		PendingUIText *pending = &g_pending_ui_text[g_pending_ui_text_count - 1];
+		pending->highlight_x = highlight_x;
+		pending->highlight_width = highlight_width;
+		pending->highlight_height = highlight_height;
+		pending->highlight_color = highlight_color;
+	} else if (display && highlight_width > 0 && highlight_height > 0) {
+		SDL_Rect box = { highlight_x, y, highlight_width, highlight_height };
+		SDL_FillRect(display, &box, highlight_color);
+		DrawUtf8Pixels(display, x, y, max_width, line_height, font_size,
+			text, r, g, b);
+	}
 }
 
 
@@ -2262,6 +2312,10 @@ static int	Render( ErmReader_RTD *rtd, int *failed_page )
 		if (ErmReader_IsDocValid(rtd))
 			RenderTOC(g_overlay_fb, rtd);
 		RenderHelp(g_overlay_fb, rtd);
+		if (g_state == MAIN_MENU)
+			RenderMainMenu(g_overlay_fb);
+		else if (g_state == OPTIONS)
+			RenderOptionsPanel(g_overlay_fb, rtd);
 		if (ErmReader_IsDocValid(rtd) && g_state == NORMAL
 			&& g_page_indicator_until
 			&& !SDL_TICKS_PASSED(SDL_GetTicks(), g_page_indicator_until))
@@ -2518,6 +2572,238 @@ static void RenderHelpContent(SDL_Surface *display, ErmReader_RTD *rtd)
 			line_h, "more", 0x80, 0x80, 0x90);
 }
 
+static void RenderMainMenu(SDL_Surface *display)
+{
+	SDL_Rect panel, border;
+	int panel_w = display->w < 480 ? display->w - 24 : 420;
+	int panel_h = 244;
+	int x = (display->w - panel_w) / 2;
+	int y = (display->h - panel_h) / 2;
+	int pad = 24, row_y = y + 76, row_gap = 44, i;
+	const char *items[] = { "Options", "Help", "Exit" };
+	Uint32 background = SDL_MapRGBA(display->format, 0x20, 0x20, 0x20, 0xF4);
+	Uint32 outline = SDL_MapRGBA(display->format, 0x88, 0x88, 0x98, 0xFF);
+	Uint32 selected = SDL_MapRGBA(display->format, 0x2E, 0x2E, 0x5E, 0xFF);
+
+	panel.x = x; panel.y = y; panel.w = panel_w; panel.h = panel_h;
+	SDL_FillRect(display, &panel, background);
+	border = panel;
+	border.h = 2; SDL_FillRect(display, &border, outline);
+	border.y = y + panel_h - 2; SDL_FillRect(display, &border, outline);
+	border = panel; border.w = 2; SDL_FillRect(display, &border, outline);
+	border.x = x + panel_w - 2; SDL_FillRect(display, &border, outline);
+
+	DrawUtf8Pixels(display, x + pad, y + 20, panel_w - 2 * pad,
+		34, 26, "Menu", 0xF0, 0xF0, 0xF0);
+	for (i = 0; i < 3; i++)
+	{
+		int item_y = row_y + i * row_gap;
+		if (i == g_main_menu_selection)
+			QueueUITextWithRowHighlightPixels(display, x + pad, item_y,
+				panel_w - 2 * pad, 30, 22, items[i], 0xFF, 0xFF, 0x00,
+				x + 12, panel_w - 24, 34, selected);
+		else
+			DrawUtf8Pixels(display, x + pad, item_y, panel_w - 2 * pad,
+				30, 22, items[i], 0xD0, 0xD0, 0xD0);
+	}
+	DrawUtf8Pixels(display, x + pad, y + panel_h - 30,
+		panel_w - 2 * pad, 20, 14, "A: select    B: close",
+		0x90, 0x90, 0xA0);
+}
+
+static void RenderOptionsPanel(SDL_Surface *display, ErmReader_RTD *rtd)
+{
+	SDL_Rect panel, border;
+	int panel_w = display->w * 3 / 5;
+	int panel_h = 500;
+	int x, y;
+	int pad = 24, row_y, row_gap = 38, i;
+	Uint32 selected = SDL_MapRGBA(display->format, 0x2E, 0x2E, 0x5E, 0xFF);
+	char row_text[9][96], rotation[32];
+	const char *labels[9] = {
+		"Night mode", "Reading direction", "Dual-page mode",
+		"Spread orientation", "Cover-page offset", "Page rotation",
+		"Page fit", "Controller layout", "Rotate face buttons"
+	};
+	const char *values[9];
+
+	if (panel_w < 360) panel_w = display->w - 24;
+	if (panel_w > 560) panel_w = 560;
+	if (panel_h > display->h - 24) panel_h = display->h - 24;
+	x = (display->w - panel_w) / 2;
+	y = (display->h - panel_h) / 2;
+	row_y = y + 78;
+
+	values[0] = rtd->night ? "On" : "Off";
+	values[1] = rtd->right_to_left ? "Right to left" : "Left to right";
+	values[2] = rtd->side_by_side ? "On" : "Off";
+	values[3] = rtd->spread_vertical ? "Vertical" : "Horizontal";
+	values[4] = rtd->cover_page_offset ? "On" : "Off";
+	snprintf(rotation, sizeof(rotation), "%d degrees",
+		(rtd->doc->rotation & 3) * 90);
+	values[5] = rotation;
+	values[6] = rtd->doc->fit_method == HEIGHT ? "Height"
+		: rtd->doc->fit_method == PAGE ? "Page" : "Width";
+	values[7] = rtd->xbox_layout ? "Xbox" : "Nintendo";
+	values[8] = rtd->face_buttons_rotate ? "On" : "Off";
+
+	panel.x = x; panel.y = y; panel.w = panel_w; panel.h = panel_h;
+	SDL_FillRect(display, &panel,
+		SDL_MapRGBA(display->format, 0x30, 0x30, 0x30, 0xF4));
+	border = panel;
+	border.h = 2;
+	SDL_FillRect(display, &border,
+		SDL_MapRGBA(display->format, 0x88, 0x88, 0x98, 0xFF));
+	border.y = y + panel_h - 2;
+	SDL_FillRect(display, &border,
+		SDL_MapRGBA(display->format, 0x88, 0x88, 0x98, 0xFF));
+
+	DrawUtf8Pixels(display, x + pad, y + 18, panel_w - 2 * pad,
+		34, 26, "Options", 0xF0, 0xF0, 0xF0);
+	for (i = 0; i < 9; i++) {
+		int item_y = row_y + i * row_gap;
+		int disabled = (i == 3 || i == 4) && !rtd->side_by_side;
+		Uint8 color = disabled ? 0x70 : 0xD8;
+		snprintf(row_text[i], sizeof(row_text[i]), "%s: %s",
+			labels[i], values[i]);
+		if (i == g_options_selection)
+			QueueUITextWithRowHighlightPixels(display, x + pad, item_y,
+				panel_w - 2 * pad, 28, 19, row_text[i], 0xFF, 0xFF, 0x00,
+				x + 12, panel_w - 24, 32, selected);
+		else
+			DrawUtf8Pixels(display, x + pad, item_y, panel_w - 2 * pad,
+				28, 19, row_text[i], color, color, color);
+	}
+	DrawUtf8Pixels(display, x + pad, y + panel_h - 34,
+		panel_w - 2 * pad, 20, 14,
+		"Up/Down: choose   Left/Right or A: change   B: back",
+		0x90, 0x90, 0xA0);
+}
+
+static RState MainMenuInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags)
+{
+	switch (button)
+	{
+		case SDL_CONTROLLER_BUTTON_B:
+			ListNavStop(); *flags |= FLAG_RENDER; return NORMAL;
+		case SDL_CONTROLLER_BUTTON_DPAD_UP:
+		case SDL_CONTROLLER_BUTTON_DPAD_LEFT:
+			g_main_menu_selection = (g_main_menu_selection + 2) % 3;
+			*flags |= FLAG_RENDER; break;
+		case SDL_CONTROLLER_BUTTON_DPAD_DOWN:
+		case SDL_CONTROLLER_BUTTON_DPAD_RIGHT:
+			g_main_menu_selection = (g_main_menu_selection + 1) % 3;
+			*flags |= FLAG_RENDER; break;
+		case SDL_CONTROLLER_BUTTON_A:
+			ListNavStop();
+			if (g_main_menu_selection == 0) { *flags |= FLAG_RENDER; return OPTIONS; }
+			if (g_main_menu_selection == 1) return OpenHelpPanel(flags);
+			CloseCurrentFile(rtd, flags);
+			return NORMAL;
+		default: break;
+	}
+	return MAIN_MENU;
+}
+
+static RState OptionsInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags)
+{
+	ErmReader_Document *doc = ErmReader_IsDocValid(rtd) ? rtd->doc : NULL;
+	SDL_Surface *display = DrawSurface();
+	int direction = 0;
+
+	if (button == SDL_CONTROLLER_BUTTON_B || button == SDL_CONTROLLER_BUTTON_START)
+	{
+		ListNavStop();
+		*flags |= FLAG_RENDER;
+		return MAIN_MENU;
+	}
+	if (button == SDL_CONTROLLER_BUTTON_DPAD_UP) {
+		g_options_selection = (g_options_selection + 8) % 9;
+		*flags |= FLAG_RENDER;
+		return OPTIONS;
+	}
+	if (button == SDL_CONTROLLER_BUTTON_DPAD_DOWN) {
+		g_options_selection = (g_options_selection + 1) % 9;
+		*flags |= FLAG_RENDER;
+		return OPTIONS;
+	}
+	if (button == SDL_CONTROLLER_BUTTON_DPAD_LEFT)
+		direction = -1;
+	else if (button == SDL_CONTROLLER_BUTTON_DPAD_RIGHT
+		|| button == SDL_CONTROLLER_BUTTON_A)
+		direction = 1;
+	else
+		return OPTIONS;
+
+	switch (g_options_selection)
+	{
+		case 0:
+			rtd->night = !rtd->night;
+			break;
+		case 1:
+			rtd->right_to_left = !rtd->right_to_left;
+			if (doc) {
+				if (rtd->side_by_side && doc->page_count > 1)
+					doc->xoffset = doc->yoffset = 0;
+				else
+					SetLogicalPageStart(rtd, display);
+			}
+			break;
+		case 2:
+			rtd->side_by_side = !rtd->side_by_side;
+			if (doc) {
+				doc->xoffset = doc->yoffset = 0;
+				if (LayoutDocumentForViewport(rtd, display))
+					*flags |= FLAG_QUIT;
+			}
+			break;
+		case 3:
+			if (!rtd->side_by_side) break;
+			rtd->spread_vertical = !rtd->spread_vertical;
+			if (doc) {
+				doc->xoffset = doc->yoffset = 0;
+				if (LayoutDocumentForViewport(rtd, display))
+					*flags |= FLAG_QUIT;
+			}
+			break;
+		case 4:
+			if (!rtd->side_by_side) break;
+			rtd->cover_page_offset = !rtd->cover_page_offset;
+			if (doc) doc->xoffset = doc->yoffset = 0;
+			break;
+		case 5:
+			if (!doc) break;
+			if (direction > 0) ErmReader_RotateRight(doc);
+			else ErmReader_RotateLeft(doc);
+			doc->xoffset = doc->yoffset = 0;
+			break;
+		case 6:
+			if (!doc) break;
+			if (direction > 0)
+				doc->fit_method = doc->fit_method == WIDTH ? HEIGHT
+					: doc->fit_method == HEIGHT ? PAGE : WIDTH;
+			else
+				doc->fit_method = doc->fit_method == WIDTH ? PAGE
+					: doc->fit_method == PAGE ? HEIGHT : WIDTH;
+			doc->finescale = 1;
+			doc->xoffset = doc->yoffset = 0;
+			break;
+		case 7:
+			rtd->xbox_layout = !rtd->xbox_layout;
+			break;
+		case 8:
+			rtd->face_buttons_rotate = !rtd->face_buttons_rotate;
+			break;
+		default:
+			break;
+	}
+	ErmReader_SaveSettings(rtd);
+	if (doc && (g_options_selection == 5 || g_options_selection == 6))
+		ErmReader_SaveDocumentState(doc);
+	*flags |= FLAG_RENDER;
+	return OPTIONS;
+}
+
 static RState HelpInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags)
 {
 	int dir;
@@ -2642,7 +2928,10 @@ static RState NormalInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *flag
 			break;
 		}
 		case SDL_CONTROLLER_BUTTON_START:
-			return OpenTOCPanel(rtd, flags);
+			StopHeldZoom();
+			g_main_menu_selection = 0;
+			*flags |= FLAG_RENDER;
+			return MAIN_MENU;
 		default:
 			break;
 	}
@@ -2876,7 +3165,12 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 			}
 			else if (g_state == TOC)
 				TOCStepSel(g_list_nav_dir);
-			else if (g_state == HELP)				HelpStepSelection(g_list_nav_dir, display->h);
+			else if (g_state == HELP)
+				HelpStepSelection(g_list_nav_dir, display->h);
+			else if (g_state == MAIN_MENU)
+				g_main_menu_selection = (g_main_menu_selection + (g_list_nav_dir > 0 ? 1 : 2)) % 3;
+			else if (g_state == OPTIONS)
+				g_options_selection = (g_options_selection + (g_list_nav_dir > 0 ? 1 : 8)) % 9;
 			g_list_nav_next = SDL_GetTicks() + LIST_NAV_RATE_MS;
 			flags |= FLAG_RENDER;
 		}		if (g_page_indicator_until && SDL_TICKS_PASSED(SDL_GetTicks(), g_page_indicator_until))		{
@@ -2987,14 +3281,18 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 					}
 					if (button == SDL_CONTROLLER_BUTTON_START)
 					{
-						if (g_select_button_held)
-							g_select_chord_used = true;
+						if (g_select_button_held) g_select_chord_used = true;
 						else if (g_state == NORMAL)
-							g_state = OpenHelpPanel( &flags );
-						else if (g_state == TOC)
-							g_state = TOCInput( rtd, button, &flags );
-						else if (g_state == HELP)
-							g_state = HelpInput( rtd, button, &flags );
+						{
+							StopHeldZoom(); g_main_menu_selection = 0;
+							g_state = MAIN_MENU; flags |= FLAG_RENDER;
+						}
+						else if (g_state == MAIN_MENU)
+						{ g_state = NORMAL; flags |= FLAG_RENDER; }
+						else if (g_state == OPTIONS)
+						{ g_state = MAIN_MENU; flags |= FLAG_RENDER; }
+						else if (g_state == TOC) g_state = TOCInput(rtd, button, &flags);
+						else if (g_state == HELP) g_state = HelpInput(rtd, button, &flags);
 						break;
 					}
 					if (button == SDL_CONTROLLER_BUTTON_GUIDE)
@@ -3023,9 +3321,13 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 							if (g_state == NORMAL) SelectChord( rtd, button, &flags );
 							else if (g_state == TOC) g_state = TOCInput( rtd, button, &flags );
 							else if (g_state == HELP) g_state = HelpInput( rtd, button, &flags );
+							else if (g_state == MAIN_MENU) g_state = MainMenuInput(rtd, button, &flags);
+							else if (g_state == OPTIONS) g_state = OptionsInput(rtd, button, &flags);
 						}
 						else if (g_state == TOC) g_state = TOCInput( rtd, button, &flags );
 						else if (g_state == HELP) g_state = HelpInput( rtd, button, &flags );
+						else if (g_state == MAIN_MENU) g_state = MainMenuInput(rtd, button, &flags);
+						else if (g_state == OPTIONS) g_state = OptionsInput(rtd, button, &flags);
 						break;
 					}
 					if ((button == SDL_CONTROLLER_BUTTON_X || button == SDL_CONTROLLER_BUTTON_Y)
@@ -3037,6 +3339,18 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 					}
 					else if (g_state == TOC) g_state = TOCInput( rtd, button, &flags );
 					else if (g_state == HELP) g_state = HelpInput( rtd, button, &flags );
+					else if (g_state == MAIN_MENU)
+					{
+						g_state = MainMenuInput(rtd, button, &flags);
+						if (IsDpadButton(button) && g_state == MAIN_MENU) ListNavStart(button);
+					}
+					else if (g_state == OPTIONS)
+					{
+						g_state = OptionsInput(rtd, button, &flags);
+						if ((button == SDL_CONTROLLER_BUTTON_DPAD_UP
+							|| button == SDL_CONTROLLER_BUTTON_DPAD_DOWN)
+							&& g_state == OPTIONS) ListNavStart(button);
+					}
 					else if (g_state == NORMAL)
 					{
 						g_state = NormalInput( rtd, button, &flags, 1 );

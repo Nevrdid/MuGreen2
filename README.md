@@ -27,9 +27,9 @@ This is a single-document reader for Linux devices. The build supports AArch64, 
 | X / Y | Zoom in / zoom out |
 | L1 / R1 | Previous / next page | (TOC: narrow / widen; Help: widen / narrow, 10% steps, bounded to 20–100%)
 | L2 / R2 | Jump -10 / +10 pages (optional) |
-| Start | Toggle document table of contents |
-| Select | Tap for help; hold as a modifier |
-| B | Exit reader; cancel / close TOC or Help |
+| Start | Open the centered main menu (Options / Help / Exit) |
+| Select | Open / close the table of contents; hold as a modifier |
+| B | Exit reader; close the main menu / panel (Options returns to menu) |
 | Guide | Exit (optional) |
 | Select + B | Toggle night mode |
 | Select + X | Toggle cover-page offset (page 1 alone, then 2–3, 4–5, etc.) |
@@ -228,7 +228,7 @@ All dependency build scripts verify pinned SHA-256 checksums before extracting t
 
 ## Saved settings and document state
 
-Global preferences (night mode, right-to-left reading, dual-page mode, spread orientation, cover-page offset, controller face-button layout, optional face-button rotation, and TOC/Help panel widths) are stored in `<datadir>/settings`. TOC and Help panel widths default to 60% and change in 10-percentage-point steps, bounded to 20–100%. In the TOC, L1 narrows and R1 widens the panel; in Help, L1 widens and R1 narrows it. Each panel width is saved immediately and independently. Face-button rotation defaults to off. `-face-button-rotation` (or `-face-button-rotation=true`) enables it; `-face-button-rotation=false` disables it. A bare `-face-button-rotation` means `true`. This setting affects ABXY bindings only: D-pad directions always follow reader orientation, and L1/R1 reverse at 180° and 270° (also reversed for RTL). A supplied value overrides the saved preference for that launch, and the effective value is saved on exit. Per-document reading state is stored in `<datadir>/documents/`.
+Global preferences (night mode, right-to-left reading, dual-page mode, spread orientation, cover-page offset, controller face-button layout, optional face-button rotation, and TOC/Help panel widths) are stored in `<datadir>/settings`. The in-reader Options panel (Start → Options) exposes these reader settings alongside page rotation and fit mode; use Up/Down to select a setting, Left/Right or A to change it, and B/Start to return to the main menu. Spread orientation and cover-page offset are available only while dual-page mode is enabled. TOC and Help panel widths default to 60% and change in 10-percentage-point steps, bounded to 20–100%. In the TOC, L1 narrows and R1 widens the panel; in Help, L1 widens and R1 narrows it. Each panel width is saved immediately and independently. Face-button rotation defaults to off. `-face-button-rotation` (or `-face-button-rotation=true`) enables it; `-face-button-rotation=false` disables it. A bare `-face-button-rotation` means `true`. This setting affects ABXY bindings only: D-pad directions always follow reader orientation, and L1/R1 reverse at 180° and 270° (also reversed for RTL). A supplied value overrides the saved preference for that launch, and the effective value is saved on exit. Per-document reading state is stored in `<datadir>/documents/`.
 
 Set `ERMREADER_FONT_DIR` to choose an external font library without a command-line option. `-font-dir=<directory>` takes precedence over that environment variable.
 

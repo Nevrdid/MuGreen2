@@ -27,8 +27,8 @@ This is a single-document reader for Linux devices. The build supports AArch64, 
 | X / Y | Zoom in / zoom out |
 | L1 / R1 | Previous / next page | (TOC: narrow / widen; Help: widen / narrow, 10% steps, bounded to 20–100%)
 | L2 / R2 | Jump -10 / +10 pages (optional) |
-| Start | Toggle document table of contents |
-| Select | Tap for help; hold as a modifier |
+| Start | Open the centered main menu (Options / Help / Exit) |
+| Select | Open / close the table of contents; hold as a modifier |
 | B | Exit reader; cancel / close TOC or Help |
 | Guide | Exit (optional) |
 | Select + B | Toggle night mode |

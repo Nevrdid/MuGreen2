@@ -289,9 +289,9 @@ static RState	HelpInput( ErmReader_RTD *rtd, Uint8 button, unsigned short *flags
 static int	HelpMaxScrollForHeight( int height );
 
 /* ---- SDL2 display ----
- * All drawing goes into g_fb, an off-screen XRGB8888 surface (so the PDF backend can render straight into it,
- * whatever pixel format the window/driver uses). Present() uploads it to a streaming texture and shows it.
- * display_rotation rotates the final image independently of document controls. */
+ * PDF drawing goes into g_fb, an off-screen XRGB8888 surface. Overlay drawing
+ * stays on a separate ARGB layer. Present() uploads only layers dirtied by the
+ * current invalidation; display_rotation rotates both layers together. */
 static SDL_Window	*g_window = NULL;
 static SDL_Renderer	*g_renderer = NULL;
 static SDL_Texture	*g_texture = NULL;

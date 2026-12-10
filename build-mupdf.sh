@@ -3,6 +3,10 @@
 set -eu
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MUPDF_VER=${MUPDF_VER:-1.28.7}
+if [ "$MUPDF_VER" != "1.28.7" ]; then
+ echo "ermReader's per-document EPUB styling requires MuPDF 1.28.7; got $MUPDF_VER." >&2
+ exit 1
+fi
 ARCH=${ARCH:-aarch64}
 case "$ARCH" in
  native)
@@ -74,7 +78,6 @@ if [ ! -d "mupdf-$MUPDF_VER-source" ]; then
  ARCHIVE="mupdf-$MUPDF_VER-source.tar.gz"
  [ -f "$ARCHIVE" ] || curl -fLO "https://mupdf.com/downloads/archive/$ARCHIVE"
  case "$MUPDF_VER" in
-  1.24.11) DEFAULT_MUPDF_SHA256=191227b96775f6705ef7d9551187511932b519273b34535a331491cf7d98163f ;;
   1.28.7) DEFAULT_MUPDF_SHA256=4052527c5064dc15033f8c2d842665afd409be520c9f52945ef703e5dec9d3ea ;;
   *) DEFAULT_MUPDF_SHA256= ;;
  esac
@@ -103,7 +106,7 @@ if [ ! -d "mupdf-$MUPDF_VER-source" ]; then
 fi
 cd "mupdf-$MUPDF_VER-source"
 case "$MUPDF_VER" in
-  1.24.11|1.28.7)
+  1.28.7)
   PATCH_FILE="$SCRIPT_DIR/patches/mupdf-$MUPDF_VER-libarchive-formats.patch"
   if grep -q 'archive_read_support_format_all(arch->archive)' source/fitz/unlibarchive.c; then
    patch --batch --forward -p1 < "$PATCH_FILE"
@@ -118,7 +121,7 @@ case "$MUPDF_VER" in
   fi
   ;;
  *)
-  echo "NOTE: libarchive format trimming is maintained for MuPDF 1.24.11 and 1.28.7." >&2
+  echo "Unsupported MuPDF version for ermReader." >&2; exit 1
   ;;
 esac
 FEATURES="-DHAVE_LIBARCHIVE -DFZ_ENABLE_XPS=0 -DFZ_ENABLE_SVG=1 -DFZ_ENABLE_CBZ=1 -DFZ_ENABLE_IMG=1 -DFZ_ENABLE_HTML=1 -DFZ_ENABLE_EPUB=1 -DFZ_ENABLE_JS=0 -DFZ_ENABLE_ICC=0 -DFZ_ENABLE_OCR_OUTPUT=0 -DFZ_ENABLE_ODT_OUTPUT=0 -DFZ_ENABLE_DOCX_OUTPUT=0"

@@ -622,6 +622,11 @@ int db_page_count(db_doc *d)
 	return d ? d->page_count : 0;
 }
 
+int db_is_reflowable(db_doc *d)
+{
+	return d ? d->reflowable : 0;
+}
+
 /* Re-layout reflowable documents for the current logical viewport. The
  * bookmark preserves the reader's position across pagination changes.
  * Fixed-layout documents (PDF, images, etc.) are deliberately unchanged. */

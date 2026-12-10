@@ -3168,6 +3168,8 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 				HelpStepSelection(g_list_nav_dir, display->h);
 			else if (g_state == MAIN_MENU)
 				g_main_menu_selection = (g_main_menu_selection + (g_list_nav_dir > 0 ? 1 : 2)) % 3;
+			else if (g_state == OPTIONS)
+				g_options_selection = (g_options_selection + (g_list_nav_dir > 0 ? 1 : 8)) % 9;
 			g_list_nav_next = SDL_GetTicks() + LIST_NAV_RATE_MS;
 			flags |= FLAG_RENDER;
 		}		if (g_page_indicator_until && SDL_TICKS_PASSED(SDL_GetTicks(), g_page_indicator_until))		{
@@ -3341,7 +3343,11 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 						g_state = MainMenuInput(rtd, button, &flags);
 						if (IsDpadButton(button) && g_state == MAIN_MENU) ListNavStart(button);
 					}
-					else if (g_state == OPTIONS) g_state = OptionsInput(rtd, button, &flags);
+					else if (g_state == OPTIONS)
+					{
+						g_state = OptionsInput(rtd, button, &flags);
+						if (IsDpadButton(button) && g_state == OPTIONS) ListNavStart(button);
+					}
 					else if (g_state == NORMAL)
 					{
 						g_state = NormalInput( rtd, button, &flags, 1 );

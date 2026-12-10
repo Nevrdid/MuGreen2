@@ -707,6 +707,13 @@ int db_reopen_for_font(db_doc *d, int *page, float width, float height, float em
 			fz_throw(ctx, FZ_ERROR_GENERIC, "reflowable document has no pages");
 		location = fz_lookup_bookmark(ctx, replacement, bookmark);
 		new_page = fz_page_number_from_location(ctx, replacement, location);
+		/* Bookmarks are normally stable across reflow. Some EPUB handlers,
+		 * however, resolve a bookmark created by a separately opened document
+		 * to its first location. In that case retain the reader's relative
+		 * position instead of silently jumping to the beginning. */
+		if (*page > 0 && new_page == 0 && d->page_count > 1)
+			new_page = (int)(((double)*page * (count - 1)
+				/ (d->page_count - 1)) + 0.5);
 		errors = calloc((size_t)count, 1);
 		warnings = calloc((size_t)count, 1);
 		bounds = calloc((size_t)count, sizeof(*bounds));

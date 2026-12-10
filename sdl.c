@@ -2523,7 +2523,7 @@ static RState	OpenHelpPanel( unsigned short *flags )
 static void RenderHelpContent(SDL_Surface *display, ErmReader_RTD *rtd)
 {
 	SDL_Rect panel;
-	int x0, y0 = 80, line_h = 27, visual_line_h = 36;
+	int x0, y0 = GuiScale(80), line_h = GuiScale(27), visual_line_h = GuiScale(36);
 	int visible, i, max_scroll, panel_extent, count;
 	if (!g_help_active)
 		return;
@@ -2531,15 +2531,15 @@ static void RenderHelpContent(SDL_Surface *display, ErmReader_RTD *rtd)
 	panel_extent = display->w * rtd->help_panel_width / 100;
 	panel.x = display->w - panel_extent; panel.y = 0;
 	panel.w = panel_extent; panel.h = display->h;
-	x0 = panel.x + 4;
+	x0 = panel.x + GuiScale(4);
 	SDL_FillRect(display, &panel,
 		SDL_MapRGBA(display->format, 0x30, 0x30, 0x30, 0xFF));
 
-	DrawUtf8(display, x0, 8, panel_extent - 8, line_h,
+	DrawUtf8(display, x0, GuiScale(8), panel_extent - GuiScale(8), line_h,
 		"Controls  (B / Start: close)", 0xFF, 0xFF, 0xCC);
-	DrawUtf8(display, x0, 44, panel_extent - 8, line_h,
+	DrawUtf8(display, x0, GuiScale(44), panel_extent - GuiScale(8), line_h,
 		"Up/Down: select   Left/Right: fold   L1: widen   R1: narrow", 0x80, 0x80, 0x90);
-	visible = (display->h - y0 - 8) / visual_line_h;
+	visible = (display->h - y0 - GuiScale(8)) / visual_line_h;
 	if (visible < 1) visible = 1;
 	count = HelpVisibleLineCount();
 	max_scroll = count > visible ? count - visible : 0;
@@ -2574,7 +2574,7 @@ static void RenderHelpContent(SDL_Surface *display, ErmReader_RTD *rtd)
 			g = 0xFF;
 			b = 0x00;
 			QueueUITextWithRowHighlight(display, x0, y, panel_extent - 8,
-				line_h, 21, display_line, r, g, b, panel.x, panel_extent,
+				line_h, GuiScale(21), display_line, r, g, b, panel.x, panel_extent,
 				visual_line_h,
 				SDL_MapRGBA(display->format, 0x2E, 0x2E, 0x5E, 0xFF));
 		} else {
@@ -2583,7 +2583,7 @@ static void RenderHelpContent(SDL_Surface *display, ErmReader_RTD *rtd)
 		}
 	}
 	if (max_scroll > 0 && g_help_scroll < max_scroll)
-		DrawUtf8(display, panel.x + panel_extent - 88, display->h - 36, 80,
+		DrawUtf8(display, panel.x + panel_extent - GuiScale(88), display->h - GuiScale(36), GuiScale(80),
 			line_h, "more", 0x80, 0x80, 0x90);
 }
 
@@ -2619,7 +2619,7 @@ static void RenderMainMenu(SDL_Surface *display)
 				x + GuiScale(12), panel_w - GuiScale(24), GuiScale(34), selected);
 		else
 			DrawUtf8Pixels(display, x + pad, item_y, panel_w - 2 * pad,
-				30, 22, items[i], 0xD0, 0xD0, 0xD0);
+				GuiScale(30), GuiScale(22), items[i], 0xD0, 0xD0, 0xD0);
 	}
 	DrawUtf8Pixels(display, x + pad, y + panel_h - GuiScale(30),
 		panel_w - 2 * pad, GuiScale(20), GuiScale(14), "A: select    B: close",
@@ -2689,7 +2689,7 @@ static void RenderOptionsPanel(SDL_Surface *display, ErmReader_RTD *rtd)
 				x + GuiScale(12), panel_w - GuiScale(24), GuiScale(32), selected);
 		else
 			DrawUtf8Pixels(display, x + pad, item_y, panel_w - 2 * pad,
-				28, 19, row_text[i], color, color, color);
+				GuiScale(28), GuiScale(19), row_text[i], color, color, color);
 	}
 	DrawUtf8Pixels(display, x + pad, y + panel_h - GuiScale(34),
 		panel_w - 2 * pad, GuiScale(20), GuiScale(14),

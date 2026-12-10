@@ -103,8 +103,8 @@ if [ ! -d "mupdf-$MUPDF_VER-source" ]; then
 fi
 cd "mupdf-$MUPDF_VER-source"
 case "$MUPDF_VER" in
- 1.24.11)
-  PATCH_FILE="$SCRIPT_DIR/patches/mupdf-1.24.11-libarchive-formats.patch"
+  1.24.11|1.28.7)
+  PATCH_FILE="$SCRIPT_DIR/patches/mupdf-$MUPDF_VER-libarchive-formats.patch"
   if grep -q 'archive_read_support_format_all(arch->archive)' source/fitz/unlibarchive.c; then
    patch --batch --forward -p1 < "$PATCH_FILE"
   elif grep -q 'archive_read_support_format_zip(arch->archive)' source/fitz/unlibarchive.c &&

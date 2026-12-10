@@ -2992,8 +2992,12 @@ static void SelectChord(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags)
 					snprintf(rtd->reading_font, sizeof(rtd->reading_font), "%s", family);
 					ErmReader_SaveSettings(rtd);
 				}
-				ShowActionMessage(button == SDL_CONTROLLER_BUTTON_DPAD_LEFT
-					? "Previous reading font" : "Next reading font");
+				{
+					char message[192];
+					snprintf(message, sizeof(message), "Font: %s",
+						family ? family : "Default");
+					ShowActionMessage(message);
+				}
 				if (doc && db_is_reflowable(doc->doc)) {
 					if (LayoutDocumentForViewport(rtd, display))
 						*flags |= FLAG_QUIT;
@@ -3013,7 +3017,11 @@ static void SelectChord(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags)
 						*flags |= FLAG_QUIT;
 					*flags |= FLAG_RENDER;
 				}
-				ShowActionMessage("Reading font size changed");
+				{
+					char message[96];
+					snprintf(message, sizeof(message), "Font size: %d pt", rtd->reading_font_size);
+					ShowActionMessage(message);
+				}
 				ErmReader_SaveSettings(rtd);
 			}
 			break;

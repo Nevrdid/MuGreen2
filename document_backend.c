@@ -842,13 +842,15 @@ int db_layout(db_doc *d, int *page, float width, float height, float em)
 	return new_count;
 }
 
-static int ensure_bounds(db_doc *d, int pageno)
+static int ensure_bounds(db_doc *d, int pageno, fz_page **loaded_page)
 {
 	fz_context *ctx = d->ctx;
 	fz_page *page = NULL;
 	fz_rect bounds;
 	int ok = 1;
 
+	if (loaded_page)
+		*loaded_page = NULL;
 	if (pageno < 0 || pageno >= d->page_count)
 	{
 		set_error(d, "page index is out of range");
@@ -869,6 +871,11 @@ static int ensure_bounds(db_doc *d, int pageno)
 			|| !isfinite(bounds.x1) || !isfinite(bounds.y1)
 			|| bounds.x1 <= bounds.x0 || bounds.y1 <= bounds.y0)
 			fz_throw(ctx, FZ_ERROR_GENERIC, "page has empty or invalid bounds");
+		/* A caller building the display list can reuse this page object. */
+		if (loaded_page) {
+			*loaded_page = page;
+			page = NULL;
+		}
 	}
 	fz_always(ctx)
 	{
@@ -903,13 +910,10 @@ static int ensure_page(db_doc *d, int pageno)
 		set_error(d, "page index is out of range");
 		return -1;
 	}
-	if (ensure_bounds(d, pageno))
-		return -1;
-
 	if (d->list && d->list_page == pageno)
 		return 0;
 
-	/* Reuse either cached spread page before building a new display list. */
+	/* Reuse either cached spread page before loading page geometry. */
 	for (i = 0; i < DB_DISPLAY_LIST_CACHE_SIZE; i++) {
 		if (d->list_cache[i] && d->list_cache_page[i] == pageno) {
 			d->list = d->list_cache[i];
@@ -918,6 +922,10 @@ static int ensure_page(db_doc *d, int pageno)
 			return 0;
 		}
 	}
+
+	/* On a bounds-cache miss, keep the loaded page for display-list creation. */
+	if (ensure_bounds(d, pageno, &page))
+		return -1;
 
 	/* Prefer an empty slot; otherwise replace the least recently used page. */
 	oldest = 0;
@@ -937,7 +945,8 @@ static int ensure_page(db_doc *d, int pageno)
 	fz_var(dev);
 	fz_try(ctx)
 	{
-		page = fz_load_page(ctx, d->doc, pageno);
+		if (!page)
+			page = fz_load_page(ctx, d->doc, pageno);
 		list = fz_new_display_list(ctx, d->bounds);
 		dev = fz_new_list_device(ctx, list);
 		fz_run_page(ctx, page, dev, fz_identity, &cookie);
@@ -974,7 +983,7 @@ static int ensure_page(db_doc *d, int pageno)
 
 int db_page_size(db_doc *d, int page, float *w, float *h)
 {
-	if (!d || ensure_bounds(d, page))
+	if (!d || ensure_bounds(d, page, NULL))
 		return -1;
 	*w = d->bounds.x1 - d->bounds.x0;
 	*h = d->bounds.y1 - d->bounds.y0;
@@ -1005,7 +1014,7 @@ static fz_matrix make_ctm(db_doc *d, float scale, int *W, int *H)
 
 int db_device_size(db_doc *d, int page, float scale, int *w, int *h)
 {
-	if (!d || ensure_bounds(d, page))
+	if (!d || ensure_bounds(d, page, NULL))
 		return -1;
 	(void)make_ctm(d, scale, w, h);
 	return 0;

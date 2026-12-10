@@ -76,6 +76,7 @@ int db_configure_font_dir(const char *directory)
             if (!data) {
                 free(g_font_dir);
                 g_font_dir = NULL;
+                g_font_catalog_scanned = 0;
                 return 0;
             }
             if (snprintf(fallback, sizeof(fallback), "%s/fonts", data)
@@ -87,6 +88,7 @@ int db_configure_font_dir(const char *directory)
                     chosen, strerror(errno));
                 free(g_font_dir);
                 g_font_dir = NULL;
+                g_font_catalog_scanned = 0;
                 return 0;
             }
         }

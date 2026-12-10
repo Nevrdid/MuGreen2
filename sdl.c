@@ -1292,7 +1292,7 @@ static int	TOCGoToPage( ErmReader_RTD *rtd, TOCNode *node, unsigned short *flags
 	doc = rtd->doc;
 	if (ErmReader_GotoPage( doc, node->page, true ))
 	{
-		*flags |= FLAG_OVERLAY;
+		*flags |= FLAG_RENDER;
 		return 1;
 	}
 	return 0;
@@ -2443,7 +2443,7 @@ static void SkipPages(ErmReader_Document *doc, ErmReader_RTD *rtd, int delta,
 			if (db_device_size(doc->doc, doc->page_cur,
 				(float)LogicalPDFPageScale(rtd, DrawSurface()), &page_w, &page_h))
 			{
-				*flags |= FLAG_OVERLAY;
+				*flags |= FLAG_RENDER;
 				return;
 			}
 			max_x = page_w > DrawSurface()->w ? page_w - DrawSurface()->w : 0;
@@ -2456,7 +2456,7 @@ static void SkipPages(ErmReader_Document *doc, ErmReader_RTD *rtd, int delta,
 		if (db_device_size(doc->doc, doc->page_cur,
 			(float)LogicalPDFPageScale(rtd, DrawSurface()),  &page_w, &page_h))
 		{
-			*flags |= FLAG_OVERLAY;
+			*flags |= FLAG_RENDER;
 			return;
 		}
 		max_x = page_w > DrawSurface()->w ? page_w - DrawSurface()->w : 0;
@@ -2466,7 +2466,7 @@ static void SkipPages(ErmReader_Document *doc, ErmReader_RTD *rtd, int delta,
 	if (doc->yoffset < 0) doc->yoffset = 0;
 	if (doc->xoffset > max_x) doc->xoffset = max_x;
 	if (doc->yoffset > max_y) doc->yoffset = max_y;
-	*flags |= FLAG_OVERLAY;
+	*flags |= FLAG_RENDER;
 }
 
 static void HelpStepSelection(int dir, int height)

@@ -624,6 +624,23 @@ static bool ParseIntegerSetting(const char *line, const char *key, int *value)
 	return true;
 }
 
+static bool ParseGuiFontSizeSetting(const char *line, int *value)
+{
+	const char *key = "gui_font_size=";
+	size_t n = strlen(key);
+	char *end;
+	long parsed;
+	if (strncmp(line, key, n)) return false;
+	errno = 0;
+	parsed = strtol(line + n, &end, 10);
+	if (end == line + n || errno || parsed < 14 || parsed > 30
+		|| (*end != '\n' && *end != '\r' && *end != 0))
+		return false;
+	if (*end == '\r' && end[1] != '\n' && end[1] != 0) return false;
+	*value = (int)parsed;
+	return true;
+}
+
 static bool ParseBooleanSetting( const char *line, const char *key, bool *value )
 {
 	size_t n = strlen( key );
@@ -667,12 +684,7 @@ void	ErmReader_LoadSettings( ErmReader_RTD *rtd )
 		(void)ParseBooleanSetting( line, "face_buttons_rotate=", &rtd->face_buttons_rotate );
 		(void)ParseIntegerSetting(line, "toc_panel_width=", &rtd->toc_panel_width);
 		(void)ParseIntegerSetting(line, "help_panel_width=", &rtd->help_panel_width);
-		{
-			int gui_size = rtd->gui_font_size;
-			if (ParseIntegerSetting(line, "gui_font_size=", &gui_size)
-				&& gui_size >= 14 && gui_size <= 30)
-				rtd->gui_font_size = gui_size;
-		}
+		(void)ParseGuiFontSizeSetting(line, &rtd->gui_font_size);
 	}
 	
 	fclose( file );

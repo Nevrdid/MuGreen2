@@ -120,6 +120,15 @@ static int	g_reader_rotation = 0;
 static bool	g_help_active = false;
 static int g_main_menu_selection = 0;
 static int g_options_selection = 0;
+static int g_gui_font_size = 21;
+
+/* Shared interface scale: 21 px is the original baseline. */
+static int GuiScale(int value)
+{
+	int size = g_gui_font_size > 0 ? g_gui_font_size : 21;
+	return (value * size + 10) / 21;
+}
+
 static bool	g_has_presented_frame = false;
 static bool	g_rendered_content_this_frame = false;
 static int	g_help_scroll = 0;
@@ -877,7 +886,7 @@ static int DrawUtf8(SDL_Surface *display, int x, int y, int max_w, int line_h,
 {
 	if (!utf8 || !*utf8 || max_w <= 0 || line_h < 8)
 		return 0;
-	QueueUIText(display, x, y, max_w, line_h, 21, utf8, r, g, b);
+	QueueUIText(display, x, y, max_w, line_h, GuiScale(21), utf8, r, g, b);
 	return line_h;
 }
 
@@ -889,7 +898,7 @@ static int DrawUtf8Pixels(SDL_Surface *display, int x, int y, int max_w,
 {
 	int css_y = (y * 3 + 2) / 4;
 	int css_line_h = (line_h * 3 + 2) / 4;
-	int css_font_size = (font_size * 3 + 2) / 4;
+	int css_font_size = (GuiScale(font_size) * 3 + 2) / 4;
 
 	if (!utf8 || !*utf8 || max_w <= 0 || css_line_h < 6)
 		return 0;
@@ -907,7 +916,7 @@ static void QueueUITextWithRowHighlightPixels(SDL_Surface *display,
 	int before = g_pending_ui_text_count;
 
 	QueueUIText(display, x, (y * 3 + 2) / 4, max_width,
-		(line_height * 3 + 2) / 4, (font_size * 3 + 2) / 4,
+		(GuiScale(line_height) * 3 + 2) / 4, (GuiScale(font_size) * 3 + 2) / 4,
 		text, r, g, b);
 	if (g_pending_ui_text_count > before) {
 		PendingUIText *pending = &g_pending_ui_text[g_pending_ui_text_count - 1];
@@ -3054,6 +3063,9 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 	bool state_dirty = false;
 	Uint32 state_save_at = 0;
 	int exit_status = 0;
+
+	g_gui_font_size = rtd->gui_font_size >= 14 && rtd->gui_font_size <= 30
+		? rtd->gui_font_size : 21;
 	
 	if (SDL_Init( SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER ))
 	{

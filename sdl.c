@@ -52,6 +52,7 @@
 
 #define FLAG_QUIT	0x0001
 #define FLAG_RENDER	0x0002
+#define FLAG_OVERLAY	0x0004
 
 
 typedef enum
@@ -298,6 +299,7 @@ static SDL_Surface	*g_fb = NULL;
 /* Logical-PDF UI is kept on its own layer. Both layers receive the same final rotation. */
 static SDL_Surface	*g_overlay_fb = NULL;
 static SDL_Texture	*g_overlay_texture = NULL;
+static bool g_overlay_visible = false;
 
 static SDL_Surface	*DrawSurface( void )
 {
@@ -318,6 +320,7 @@ static void	DestroyFramebuffer( void )
 	g_fb = NULL;
 	g_overlay_texture = NULL;
 	g_overlay_fb = NULL;
+	g_overlay_visible = false;
 }
 
 /* (Re)create the framebuffer and its texture; 0 on success */
@@ -354,14 +357,15 @@ static Uint8	*DstPixel( SDL_Surface *d, int lx, int ly )
 
 /* PDF content and UI are composed in logical coordinates. Present() applies
  * the same final reader/display rotation to both layers. */
-static void	Present( void )
+static void	Present( bool content_dirty, bool overlay_dirty )
 {
 	int ow, oh;
 	SDL_Rect dst;
 	double angle = (double)(((g_reader_rotation + g_display_rotation) & 3) * 90);
 	if (!g_fb || !g_texture)
 		return;
-	SDL_UpdateTexture(g_texture, NULL, g_fb->pixels, g_fb->pitch);
+	if (content_dirty)
+		SDL_UpdateTexture(g_texture, NULL, g_fb->pixels, g_fb->pitch);
 	SDL_RenderClear(g_renderer);
 	if (SDL_GetRendererOutputSize(g_renderer, &ow, &oh) == 0)
 	{
@@ -372,13 +376,14 @@ static void	Present( void )
 		SDL_RenderCopyEx(g_renderer, g_texture, NULL, &dst, angle, NULL,
 			SDL_FLIP_NONE);
 		/* UI follows reader rotation. */
-		if (g_overlay_fb && g_overlay_texture)
+		if (overlay_dirty && g_overlay_visible && g_overlay_fb && g_overlay_texture)
 		{
 			SDL_UpdateTexture(g_overlay_texture, NULL, g_overlay_fb->pixels,
 				g_overlay_fb->pitch);
+		}
+		if (g_overlay_visible && g_overlay_texture)
 			SDL_RenderCopyEx(g_renderer, g_overlay_texture, NULL, &dst, angle,
 				NULL, SDL_FLIP_NONE);
-		}
 	}
 	SDL_RenderPresent(g_renderer);
 }
@@ -2257,7 +2262,7 @@ static int LayoutDocumentForViewport(ErmReader_RTD *rtd, SDL_Surface *display)
 	return 0;
 }
  
-static int	Render( ErmReader_RTD *rtd, int *failed_page )
+static int	Render( ErmReader_RTD *rtd, int *failed_page, bool render_content, bool render_overlay )
 {
 	ErmReader_Document *doc;
 	SDL_Surface *display;
@@ -2270,7 +2275,7 @@ static int	Render( ErmReader_RTD *rtd, int *failed_page )
 	if (!display)
 		return -1;
 
-	if (ErmReader_IsDocValid(rtd))
+	if (render_content && ErmReader_IsDocValid(rtd))
 	{
 		doc = rtd->doc;
 		rotation = doc->rotation & 3;
@@ -2302,7 +2307,7 @@ static int	Render( ErmReader_RTD *rtd, int *failed_page )
 			&& RenderLogicalPDFSpread(rtd, display, failed_page)))
 			(void)RenderLogicalPDFPage(rtd, display, failed_page);
 	}
-	else
+	else if (render_content)
 	{
 		rect.x = rect.y = 0;
 		rect.w = display->w;
@@ -2315,13 +2320,15 @@ static int	Render( ErmReader_RTD *rtd, int *failed_page )
 	}
 
 
-	if (ErmReader_IsDocValid(rtd) && g_page_indicator_pending)
+	if (render_content && ErmReader_IsDocValid(rtd) && g_page_indicator_pending)
 	{
 		g_page_indicator_until = SDL_GetTicks() + PAGE_INDICATOR_DURATION_MS;
 		g_page_indicator_pending = 0;
 	}
-	if (g_overlay_fb)
+	if (render_overlay && g_overlay_fb)
 	{
+		bool page_indicator_visible;
+		bool action_message_visible;
 		SDL_FillRect(g_overlay_fb, NULL,
 			SDL_MapRGBA(g_overlay_fb->format, 0, 0, 0, 0));
 		if (ErmReader_IsDocValid(rtd))
@@ -2331,16 +2338,23 @@ static int	Render( ErmReader_RTD *rtd, int *failed_page )
 			RenderMainMenu(g_overlay_fb);
 		else if (g_state == OPTIONS)
 			RenderOptionsPanel(g_overlay_fb, rtd);
-		if (ErmReader_IsDocValid(rtd) && g_state == NORMAL
+		page_indicator_visible = ErmReader_IsDocValid(rtd) && g_state == NORMAL
 			&& g_page_indicator_until
-			&& !SDL_TICKS_PASSED(SDL_GetTicks(), g_page_indicator_until))
+			&& !SDL_TICKS_PASSED(SDL_GetTicks(), g_page_indicator_until);
+		action_message_visible = g_state == NORMAL && g_action_message[0]
+			&& g_action_message_until
+			&& !SDL_TICKS_PASSED(SDL_GetTicks(), g_action_message_until);
+		if (page_indicator_visible)
 			RenderLogicalPageIndicator(g_overlay_fb, rtd, rtd->doc);
-		if (g_state == NORMAL && g_action_message[0] && g_action_message_until
-			&& !SDL_TICKS_PASSED(SDL_GetTicks(), g_action_message_until))
+		if (action_message_visible)
 			RenderActionMessage(g_overlay_fb);
-		FlushUIText(g_overlay_fb, ErmReader_IsDocValid(rtd) ? rtd->doc->doc : NULL);
+		g_overlay_visible = g_toc_active || g_help_active
+			|| g_state == MAIN_MENU || g_state == OPTIONS
+			|| page_indicator_visible || action_message_visible;
+		if (g_overlay_visible)
+			FlushUIText(g_overlay_fb, ErmReader_IsDocValid(rtd) ? rtd->doc->doc : NULL);
 	}
-	Present();
+	Present(render_content, render_overlay);
 	return *failed_page >= 0 ? -1 : 0;
 }
 
@@ -3215,26 +3229,38 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 			if (g_state == NORMAL)
 			{
 				g_state = NormalInput(rtd, (Uint8)g_list_nav_button, &flags, 0);
+				flags |= FLAG_OVERLAY;
 			}
 			else if (g_state == TOC)
+			{
 				TOCStepSel(g_list_nav_dir);
+				flags |= FLAG_OVERLAY;
+			}
 			else if (g_state == HELP)
+			{
 				HelpStepSelection(g_list_nav_dir, display->h);
+				flags |= FLAG_OVERLAY;
+			}
 			else if (g_state == MAIN_MENU)
+			{
 				g_main_menu_selection = (g_main_menu_selection + (g_list_nav_dir > 0 ? 1 : 2)) % 3;
+				flags |= FLAG_OVERLAY;
+			}
 			else if (g_state == OPTIONS)
+			{
 				g_options_selection = (g_options_selection + (g_list_nav_dir > 0 ? 1 : 9)) % 10;
+				flags |= FLAG_OVERLAY;
+			}
 			g_list_nav_next = SDL_GetTicks() + LIST_NAV_RATE_MS;
-			flags |= FLAG_RENDER;
 		}		if (g_page_indicator_until && SDL_TICKS_PASSED(SDL_GetTicks(), g_page_indicator_until))		{
 			g_page_indicator_until = 0;
-			if (g_state == NORMAL) flags |= FLAG_RENDER;
+			if (g_state == NORMAL) flags |= FLAG_OVERLAY;
 		}
 		if (g_action_message_until && SDL_TICKS_PASSED(SDL_GetTicks(), g_action_message_until))
 		{
 			g_action_message_until = 0;
 			g_action_message[0] = '\0';
-			if (g_state == NORMAL) flags |= FLAG_RENDER;
+			if (g_state == NORMAL) flags |= FLAG_OVERLAY;
 		}
 		if (ErmReader_IsDocValid(rtd) && rtd->doc->page_cur != g_page_indicator_page)
 		{
@@ -3242,10 +3268,12 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 			g_page_indicator_pending = 1;
 			flags |= FLAG_RENDER;
 		}
-		if (flags & FLAG_RENDER)
+		if (flags & (FLAG_RENDER | FLAG_OVERLAY))
 		{
+			bool render_content = (flags & FLAG_RENDER) != 0;
+			bool render_overlay = render_content || (flags & FLAG_OVERLAY) != 0;
 			int failed_page = rtd->doc ? rtd->doc->page_cur : 0;
-			if (Render( rtd, &failed_page ))
+			if (Render( rtd, &failed_page, render_content, render_overlay ))
 			{
 				if (!g_has_presented_frame && !g_rendered_content_this_frame)
 				{
@@ -3275,7 +3303,7 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 			/* Render may recreate the logical framebuffer after a reader rotation. */
 			display = DrawSurface();
 			g_has_presented_frame = true;
-			flags ^= FLAG_RENDER;
+			flags &= (unsigned short)~(FLAG_RENDER | FLAG_OVERLAY);
 		}
 		
 		event_count = 0;

@@ -2988,9 +2988,11 @@ static void SelectChord(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags)
 			if (db_cycle_reading_font(button == SDL_CONTROLLER_BUTTON_DPAD_LEFT ? -1 : 1) == 0) {
 				ShowActionMessage(button == SDL_CONTROLLER_BUTTON_DPAD_LEFT
 					? "Previous reading font" : "Next reading font");
-				if (doc && LayoutDocumentForViewport(rtd, display))
-					*flags |= FLAG_QUIT;
-				*flags |= FLAG_RENDER;
+				if (doc && db_is_reflowable(doc->doc)) {
+					if (LayoutDocumentForViewport(rtd, display))
+						*flags |= FLAG_QUIT;
+					*flags |= FLAG_RENDER;
+				}
 			}
 			break;
 		case SDL_CONTROLLER_BUTTON_DPAD_UP:
@@ -3000,11 +3002,13 @@ static void SelectChord(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags)
 				rtd->reading_font_size += delta;
 				if (rtd->reading_font_size < 8) rtd->reading_font_size = 8;
 				if (rtd->reading_font_size > 32) rtd->reading_font_size = 32;
-				if (LayoutDocumentForViewport(rtd, display))
-					*flags |= FLAG_QUIT;
+				if (db_is_reflowable(doc->doc)) {
+					if (LayoutDocumentForViewport(rtd, display))
+						*flags |= FLAG_QUIT;
+					*flags |= FLAG_RENDER;
+				}
 				ShowActionMessage("Reading font size changed");
 				ErmReader_SaveSettings(rtd);
-				*flags |= FLAG_RENDER;
 			}
 			break;
 		case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER:

@@ -46,6 +46,7 @@ int db_take_page_warning(db_doc *d, int page);
 void db_close(db_doc *d);
 int db_page_count(db_doc *d);
 int db_is_reflowable(db_doc *d);
+int db_reopen_for_font(db_doc *d, int *page, float width, float height, float em);
 /* Apply a viewport/font layout to reflowable documents; preserves page location.
  * Returns the new page count, 0 for fixed-layout documents, or -1 on error. */
 int db_layout(db_doc *d, int *page, float width, float height, float em);

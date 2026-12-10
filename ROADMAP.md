@@ -24,6 +24,16 @@ This file describes work that is still ahead. Completed features and implementat
 
 ## Phase 4 — Rendering and performance
 
+### Interactive document lifecycle cleanup — high priority
+
+- Make the interactive reader's document-lifecycle invariant explicit: `ErmReader_SDL_Main()` is entered only after one valid document has been opened successfully, and closing that document exits the reader. There is no interactive no-document or document-switching state.
+- Audit the entire project for interactive runtime logic that assumes the reader may be running without a document. Remove unreachable no-document fallbacks from controller handling, menus/options, TOC/help entry, rendering, and the SDL event loop; simplify document-dependent code around the invariant where safe.
+- In particular, reading-font family changes must only be available while a reflowable document is open. Do not retain a no-document path for preselecting a family for a future document, and do not expose font-family changes for fixed-layout documents (PDF, CBZ, CBR).
+- Keep null/error handling at genuine API and resource boundaries: CLI-only commands, document open/close and cleanup, backend entry points, failed allocations, and error recovery must remain safe. Do not remove defensive checks merely because the SDL reader has a valid document.
+- Review each candidate branch against actual call paths before removing it; distinguish unreachable UI states from legitimate failure and CLI paths. Record any intentionally retained no-document checks with their reason so future changes do not reintroduce obsolete interactive behaviour.
+- Add or update tests/verification notes for the invariant, including fixed-layout versus reflowable font shortcuts and document-close exit behaviour.
+
+
 ### Correctness and interaction
 
 - Verify the current page-turn entry rule across compatible spreads, incompatible fixed pairs, LTR/RTL, both spread orientations, and viewport edges. See [PENDING_TESTS.md](PENDING_TESTS.md).

@@ -408,19 +408,32 @@ static fz_context *ctx_acquire(void)
 	if (!g_ctx)
 	{
 		fz_context *c = fz_new_context(NULL, NULL, g_store);
-		fz_context *ui = NULL;
+		fz_context *ui;
 		if (!c) return NULL;
-		fz_try(c) {
+		fz_try(c)
+		{
 			fz_register_document_handlers(c);
 			fz_set_aa_level(c, g_aa);
 			load_user_css(c);
-			ui = fz_new_context(NULL, NULL, g_store);
-			if (!ui) fz_throw(c, FZ_ERROR_GENERIC, "could not initialise GUI text context");
+		}
+		fz_catch(c)
+		{
+			fz_drop_context(c);
+			return NULL;
+		}
+		ui = fz_new_context(NULL, NULL, g_store);
+		if (!ui) {
+			fz_drop_context(c);
+			return NULL;
+		}
+		fz_try(ui)
+		{
 			fz_register_document_handlers(ui);
 			fz_set_aa_level(ui, g_aa);
 		}
-		fz_catch(c) {
-			if (ui) fz_drop_context(ui);
+		fz_catch(ui)
+		{
+			fz_drop_context(ui);
 			fz_drop_context(c);
 			return NULL;
 		}

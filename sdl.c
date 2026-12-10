@@ -897,7 +897,7 @@ static int DrawUtf8(SDL_Surface *display, int x, int y, int max_w, int line_h,
 /* Menu and dialog geometry is expressed in actual framebuffer pixels, like
  * SDL_FillRect. Convert only the vertical metrics/font size to the CSS space
  * used by MuPDF; horizontal coordinates already round-trip unchanged. */
-static int DrawUtf8Pixels(SDL_Surface *display, int x, int y, int max_w,
+static void DrawUtf8Pixels(SDL_Surface *display, int x, int y, int max_w,
 	int line_h, int font_size, const char *utf8, Uint8 r, Uint8 g, Uint8 b)
 {
 	int css_y = (y * 3 + 2) / 4;
@@ -905,10 +905,9 @@ static int DrawUtf8Pixels(SDL_Surface *display, int x, int y, int max_w,
 	int css_font_size = (GuiScale(font_size) * 3 + 2) / 4;
 
 	if (!utf8 || !*utf8 || max_w <= 0 || css_line_h < 6)
-		return 0;
+		return;
 	QueueUIText(display, x, css_y, max_w, css_line_h, css_font_size,
 		utf8, r, g, b);
-	return line_h;
 }
 
 static void QueueUITextWithRowHighlightPixels(SDL_Surface *display,

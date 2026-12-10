@@ -3257,7 +3257,8 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 				flags |= FLAG_OVERLAY;
 			}
 			g_list_nav_next = SDL_GetTicks() + LIST_NAV_RATE_MS;
-		}		if (g_page_indicator_until && SDL_TICKS_PASSED(SDL_GetTicks(), g_page_indicator_until))		{
+		}
+		if (g_page_indicator_until && SDL_TICKS_PASSED(SDL_GetTicks(), g_page_indicator_until))		{
 			g_page_indicator_until = 0;
 			if (g_state == NORMAL) flags |= FLAG_OVERLAY;
 		}

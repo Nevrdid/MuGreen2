@@ -133,7 +133,7 @@ static const char	*g_help_lines[] = {
 	"X / Y          Zoom in / zoom out",
 	"L1 / R1        Previous / next in reading order",
 	"L2 / R2        Jump -10 / +10 pages (optional)",
-	"Start          Toggle help",
+	"Start          Open main menu",
 	"TOC: L1/R1 narrow/widen; Help: L1/R1 widen/narrow (20-100%)",
 	"Select         Tap: table of contents / hold: Hotkey",
 	"B              Exit reader / cancel TOC or help",

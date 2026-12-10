@@ -31,8 +31,11 @@ typedef struct {
 } db_outline_item;
 void db_configure(size_t store_bytes, int aa_bits);
 /* Select a built-in reading family (serif, sans-serif, monospace) or a readable
- * external font file. Must be called before the first document is opened. */
+ * external font file. May be changed at runtime; the active MuPDF context is updated. */
 int db_configure_font(const char *font);
+/* Cycle through the built-in reading families and apply to the live context. */
+int db_cycle_reading_font(int direction);
+const char *db_get_reading_font(void);
 int db_configure_font_dir(const char *directory);
 int db_scan_font_catalog(void);
 void db_print_fonts(void);
@@ -42,6 +45,7 @@ int db_page_has_warnings(db_doc *d, int page);
 int db_take_page_warning(db_doc *d, int page);
 void db_close(db_doc *d);
 int db_page_count(db_doc *d);
+int db_is_reflowable(db_doc *d);
 /* Apply a viewport/font layout to reflowable documents; preserves page location.
  * Returns the new page count, 0 for fixed-layout documents, or -1 on error. */
 int db_layout(db_doc *d, int *page, float width, float height, float em);

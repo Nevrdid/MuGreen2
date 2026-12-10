@@ -75,7 +75,6 @@ This file describes work that is still ahead. Completed features and implementat
 
 - Improve night mode so photographs are not simply colour-inverted; investigate luminance-preserving alternatives and optional brightness, contrast, or sepia controls. Check the available MuPDF 1.24 APIs before committing to a backend-specific implementation.
 
-- Add a user-adjustable EPUB font size. The current MuPDF reflow layout uses a fixed 12 pt em; expose a controller-friendly size adjustment and persist the preference. Re-layout should preserve reading progress using the saved proportional position.
 
 ## Phase 6 — Maintenance and code quality
 
@@ -92,7 +91,7 @@ This file describes work that is still ahead. Completed features and implementat
 - Avoid laying out reflowable documents twice at open: `db_open` currently performs an A4 layout for page counting, then the viewport layout immediately replaces it. Pass the target dimensions into open or defer the initial layout until the viewport is known.
 - Avoid rebuilding and fully resolving the TOC on every EPUB relayout. Preserve the selected and expanded entries across rotation, resize, and spread changes; resolve outline destinations lazily when selected.
 - Improve reflowable-position restoration beyond proportional page-count mapping: persist a chapter/section identity and the fractional position within that chapter where the format exposes a stable location.
-- Verify that MuPDF 1.24.11, with the current build flags, registers a plain-text handler and can open representative UTF-8 `.txt` files.
+- Verify that MuPDF 1.28.7, with the current build flags, registers a plain-text handler and can open representative UTF-8 `.txt` files.
 
 ### Build, release, and dependency tracking
 

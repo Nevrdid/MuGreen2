@@ -136,16 +136,27 @@ static int add_file(const char *path)
 {
     int weight = 400, italic = 0;
     char *family = read_family(path, &weight, &italic);
+    char *stored_path;
     FontFace *next;
-    if (!family) return 0;
+
+    if (!family)
+        return 0;
+    stored_path = strdup(path);
+    if (!stored_path) {
+        free(family);
+        return -1;
+    }
     next = realloc(faces, (count + 1) * sizeof(*faces));
-    if (!next) { free(family); return -1; }
+    if (!next) {
+        free(family);
+        free(stored_path);
+        return -1;
+    }
     faces = next;
     faces[count].family = family;
-    faces[count].path = strdup(path);
+    faces[count].path = stored_path;
     faces[count].weight = weight;
     faces[count].italic = italic;
-    if (!faces[count].path) { free(family); return -1; }
     count++;
     return 0;
 }

@@ -206,6 +206,9 @@ int	main( int argc, char *argv[] )
 	rtd.side_by_side = 0;
 	rtd.toc_panel_width = 60;
 	rtd.help_panel_width = 60;
+	rtd.gui_font_size = 21;
+	rtd.reading_font_size = 12;
+	rtd.reading_font[0] = '\0';
 	rtd.spread_vertical = false;
 	rtd.cover_page_offset = false;
 	rtd.xbox_layout = true;
@@ -458,9 +461,9 @@ int	main( int argc, char *argv[] )
 		fprintf( stderr, "ermReader: -export-page and -export-size need -export=<file>.\n" );
 		return ERMREADER_EXIT_USAGE;
 	}
-	if (db_configure_font( reading_font ))
+	if (db_configure_font( reading_font ? reading_font : (rtd.reading_font[0] ? rtd.reading_font : NULL) ))
 	{
-		fprintf( stderr, "ermReader: invalid or unreadable font: %s\n", reading_font ? reading_font : "" );
+		fprintf( stderr, "ermReader: invalid or unreadable font: %s\n", reading_font ? reading_font : (rtd.reading_font[0] ? rtd.reading_font : "") );
 		return ERMREADER_EXIT_USAGE;
 	}
 	db_configure( mupdf_store_bytes, -1 );

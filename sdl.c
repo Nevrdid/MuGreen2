@@ -120,6 +120,15 @@ static int	g_reader_rotation = 0;
 static bool	g_help_active = false;
 static int g_main_menu_selection = 0;
 static int g_options_selection = 0;
+static int g_gui_font_size = 21;
+
+/* Shared interface scale: 21 px is the original baseline. */
+static int GuiScale(int value)
+{
+	int size = g_gui_font_size > 0 ? g_gui_font_size : 21;
+	return (value * size + 10) / 21;
+}
+
 static bool	g_has_presented_frame = false;
 static bool	g_rendered_content_this_frame = false;
 static int	g_help_scroll = 0;
@@ -129,8 +138,8 @@ static const char	*g_help_lines[] = {
 	"",
 	"D-pad          Scroll / navigate; hold to repeat",
 	"A              Cycle fit: width / height / page; select TOC entry",
-	"Select+Left    Rotate clockwise",
-	"Select+Right   Rotate anti-clockwise",
+	"Select+Left    Previous reading font",
+	"Select+Right   Next reading font",
 	"X / Y          Zoom in / zoom out",
 	"L1 / R1        Previous / next in reading order",
 	"L2 / R2        Jump -10 / +10 pages (optional)",
@@ -142,7 +151,10 @@ static const char	*g_help_lines[] = {
 	"",
 	"Reader shortcuts (hold Select in reading view)",
 	"",
-	"Hotkey+Up      Toggle spread axis (dual-page)",
+	"Hotkey+Up      Increase reading font size",
+	"Hotkey+Down    Decrease reading font size",
+	"Hotkey+Left    Previous reading font",
+	"Hotkey+Right   Next reading font",
 	"Hotkey+B       Toggle night mode",
 	"Hotkey+X       Toggle cover-page offset",
 	"Hotkey+L1      Toggle dual-page mode",
@@ -877,7 +889,7 @@ static int DrawUtf8(SDL_Surface *display, int x, int y, int max_w, int line_h,
 {
 	if (!utf8 || !*utf8 || max_w <= 0 || line_h < 8)
 		return 0;
-	QueueUIText(display, x, y, max_w, line_h, 21, utf8, r, g, b);
+	QueueUIText(display, x, y, max_w, line_h, GuiScale(21), utf8, r, g, b);
 	return line_h;
 }
 
@@ -889,7 +901,7 @@ static int DrawUtf8Pixels(SDL_Surface *display, int x, int y, int max_w,
 {
 	int css_y = (y * 3 + 2) / 4;
 	int css_line_h = (line_h * 3 + 2) / 4;
-	int css_font_size = (font_size * 3 + 2) / 4;
+	int css_font_size = (GuiScale(font_size) * 3 + 2) / 4;
 
 	if (!utf8 || !*utf8 || max_w <= 0 || css_line_h < 6)
 		return 0;
@@ -907,7 +919,7 @@ static void QueueUITextWithRowHighlightPixels(SDL_Surface *display,
 	int before = g_pending_ui_text_count;
 
 	QueueUIText(display, x, (y * 3 + 2) / 4, max_width,
-		(line_height * 3 + 2) / 4, (font_size * 3 + 2) / 4,
+		(GuiScale(line_height) * 3 + 2) / 4, (GuiScale(font_size) * 3 + 2) / 4,
 		text, r, g, b);
 	if (g_pending_ui_text_count > before) {
 		PendingUIText *pending = &g_pending_ui_text[g_pending_ui_text_count - 1];
@@ -918,7 +930,7 @@ static void QueueUITextWithRowHighlightPixels(SDL_Surface *display,
 	} else if (display && highlight_width > 0 && highlight_height > 0) {
 		SDL_Rect box = { highlight_x, y, highlight_width, highlight_height };
 		SDL_FillRect(display, &box, highlight_color);
-		DrawUtf8Pixels(display, x, y, max_width, line_height, font_size,
+		DrawUtf8Pixels(display, x, y, max_width, GuiScale(line_height), font_size,
 			text, r, g, b);
 	}
 }
@@ -1157,6 +1169,7 @@ static void RenderTOCContent(SDL_Surface *display, int panel_width)
 	Uint32 sel_bg;
 	int panel_extent, content_w, content_h, origin_x, origin_y;
 	int x0, y0, line_h, visual_line_h, max_lines, start, i, indent, text_w;
+	int pad = GuiScale(8), row_step = GuiScale(36), indent_step = GuiScale(21);
 	Uint8 er, eg, eb;
 
 	if (!g_toc_active) return;
@@ -1184,12 +1197,12 @@ static void RenderTOCContent(SDL_Surface *display, int panel_width)
 
 	sel_bg = SDL_MapRGBA(display->format, 0x2E, 0x2E, 0x5E, 0xFF);
 
-	x0 = origin_x + 8;
-	y0 = origin_y + 8;
-	DrawUtf8(display, x0, y0, content_w - 16, 27,
+	x0 = origin_x + pad;
+	y0 = origin_y + pad;
+	line_h = GuiScale(27);
+	DrawUtf8(display, x0, y0, content_w - 2 * pad, line_h,
 		"Table of Contents", 0xE8, 0xE8, 0xE8);
-	y0 += 36;
-	line_h = 27;
+	y0 += row_step;
 	visual_line_h = (line_h * 4 + 2) / 3;
 	if (visual_line_h < line_h) visual_line_h = line_h;
 	max_lines = (origin_y + content_h - y0) / visual_line_h;
@@ -1223,8 +1236,8 @@ static void RenderTOCContent(SDL_Surface *display, int panel_width)
 			er = eg = eb = 0xB8;
 		}
 
-		indent = x0 + g_toc_entries[i].depth * 21;
-		text_w = origin_x + content_w - indent - 10;
+		indent = x0 + g_toc_entries[i].depth * indent_step;
+		text_w = origin_x + content_w - indent - GuiScale(10);
 		if (text_w < 8) text_w = 8;
 		{
 			/* Keep the tree marker and title in one MuPDF text run. Separate
@@ -1237,7 +1250,7 @@ static void RenderTOCContent(SDL_Surface *display, int panel_width)
 				n->title ? n->title : "");
 			if (i == g_toc_sel)
 				QueueUITextWithRowHighlight(display, indent + 2, y,
-					text_w, line_h, 21, row, er, eg, eb,
+					text_w, line_h, GuiScale(21), row, er, eg, eb,
 					origin_x, content_w, visual_line_h, sel_bg);
 			else
 				DrawUtf8(display, indent + 2, y, text_w, line_h,
@@ -2208,7 +2221,9 @@ static int LayoutDocumentForViewport(ErmReader_RTD *rtd, SDL_Surface *display)
 			layout_w *= 0.5f;
 	}
 	page = doc->page_cur;
-	count = db_layout(doc->doc, &page, layout_w, layout_h, 12.0f);
+	count = db_layout(doc->doc, &page, layout_w, layout_h,
+		(float)(rtd->reading_font_size >= 8 && rtd->reading_font_size <= 32
+			? rtd->reading_font_size : 12));
 	if (count < 0)
 	{
 		fprintf(stderr, "ermReader: document layout failed: %s\n",
@@ -2241,7 +2256,7 @@ static int LayoutDocumentForViewport(ErmReader_RTD *rtd, SDL_Surface *display)
 	}
 	return 0;
 }
-
+ 
 static int	Render( ErmReader_RTD *rtd, int *failed_page )
 {
 	ErmReader_Document *doc;
@@ -2443,7 +2458,7 @@ static void SkipPages(ErmReader_Document *doc, ErmReader_RTD *rtd, int delta,
 static void HelpStepSelection(int dir, int height)
 {
 	int count = HelpVisibleLineCount();
-	int visible = (height - 88) / 36;
+	int visible = (height - GuiScale(88)) / GuiScale(36);
 	int max_scroll;
 	if (visible < 1) visible = 1;
 	if (dir > 0 && g_help_selected < count - 1)
@@ -2477,7 +2492,7 @@ static void HelpListNavStart(Uint8 button, int dir)
 
 static int HelpMaxScrollForHeight(int height)
 {
-	int visible = (height - 88) / 36;
+	int visible = (height - GuiScale(88)) / GuiScale(36);
 	int count = HelpVisibleLineCount();
 	if (visible < 1) visible = 1;
 	return count > visible ? count - visible : 0;
@@ -2508,7 +2523,7 @@ static RState	OpenHelpPanel( unsigned short *flags )
 static void RenderHelpContent(SDL_Surface *display, ErmReader_RTD *rtd)
 {
 	SDL_Rect panel;
-	int x0, y0 = 80, line_h = 27, visual_line_h = 36;
+	int x0, y0 = GuiScale(80), line_h = GuiScale(27), visual_line_h = GuiScale(36);
 	int visible, i, max_scroll, panel_extent, count;
 	if (!g_help_active)
 		return;
@@ -2516,15 +2531,15 @@ static void RenderHelpContent(SDL_Surface *display, ErmReader_RTD *rtd)
 	panel_extent = display->w * rtd->help_panel_width / 100;
 	panel.x = display->w - panel_extent; panel.y = 0;
 	panel.w = panel_extent; panel.h = display->h;
-	x0 = panel.x + 4;
+	x0 = panel.x + GuiScale(4);
 	SDL_FillRect(display, &panel,
 		SDL_MapRGBA(display->format, 0x30, 0x30, 0x30, 0xFF));
 
-	DrawUtf8(display, x0, 8, panel_extent - 8, line_h,
+	DrawUtf8(display, x0, GuiScale(8), panel_extent - GuiScale(8), line_h,
 		"Controls  (B / Start: close)", 0xFF, 0xFF, 0xCC);
-	DrawUtf8(display, x0, 44, panel_extent - 8, line_h,
+	DrawUtf8(display, x0, GuiScale(44), panel_extent - GuiScale(8), line_h,
 		"Up/Down: select   Left/Right: fold   L1: widen   R1: narrow", 0x80, 0x80, 0x90);
-	visible = (display->h - y0 - 8) / visual_line_h;
+	visible = (display->h - y0 - GuiScale(8)) / visual_line_h;
 	if (visible < 1) visible = 1;
 	count = HelpVisibleLineCount();
 	max_scroll = count > visible ? count - visible : 0;
@@ -2559,7 +2574,7 @@ static void RenderHelpContent(SDL_Surface *display, ErmReader_RTD *rtd)
 			g = 0xFF;
 			b = 0x00;
 			QueueUITextWithRowHighlight(display, x0, y, panel_extent - 8,
-				line_h, 21, display_line, r, g, b, panel.x, panel_extent,
+				line_h, GuiScale(21), display_line, r, g, b, panel.x, panel_extent,
 				visual_line_h,
 				SDL_MapRGBA(display->format, 0x2E, 0x2E, 0x5E, 0xFF));
 		} else {
@@ -2568,18 +2583,18 @@ static void RenderHelpContent(SDL_Surface *display, ErmReader_RTD *rtd)
 		}
 	}
 	if (max_scroll > 0 && g_help_scroll < max_scroll)
-		DrawUtf8(display, panel.x + panel_extent - 88, display->h - 36, 80,
+		DrawUtf8(display, panel.x + panel_extent - GuiScale(88), display->h - GuiScale(36), GuiScale(80),
 			line_h, "more", 0x80, 0x80, 0x90);
 }
 
 static void RenderMainMenu(SDL_Surface *display)
 {
 	SDL_Rect panel, border;
-	int panel_w = display->w < 480 ? display->w - 24 : 420;
-	int panel_h = 244;
+	int panel_w = display->w < GuiScale(480) ? display->w - GuiScale(24) : GuiScale(420);
+	int panel_h = GuiScale(244);
 	int x = (display->w - panel_w) / 2;
 	int y = (display->h - panel_h) / 2;
-	int pad = 24, row_y = y + 76, row_gap = 44, i;
+	int pad = GuiScale(24), row_y = y + GuiScale(76), row_gap = GuiScale(44), i;
 	const char *items[] = { "Options", "Help", "Exit" };
 	Uint32 background = SDL_MapRGBA(display->format, 0x20, 0x20, 0x20, 0xF4);
 	Uint32 outline = SDL_MapRGBA(display->format, 0x88, 0x88, 0x98, 0xFF);
@@ -2588,26 +2603,26 @@ static void RenderMainMenu(SDL_Surface *display)
 	panel.x = x; panel.y = y; panel.w = panel_w; panel.h = panel_h;
 	SDL_FillRect(display, &panel, background);
 	border = panel;
-	border.h = 2; SDL_FillRect(display, &border, outline);
-	border.y = y + panel_h - 2; SDL_FillRect(display, &border, outline);
-	border = panel; border.w = 2; SDL_FillRect(display, &border, outline);
-	border.x = x + panel_w - 2; SDL_FillRect(display, &border, outline);
+	border.h = GuiScale(2); SDL_FillRect(display, &border, outline);
+	border.y = y + panel_h - GuiScale(2); SDL_FillRect(display, &border, outline);
+	border = panel; border.w = GuiScale(2); SDL_FillRect(display, &border, outline);
+	border.x = x + panel_w - GuiScale(2); SDL_FillRect(display, &border, outline);
 
-	DrawUtf8Pixels(display, x + pad, y + 20, panel_w - 2 * pad,
-		34, 26, "Menu", 0xF0, 0xF0, 0xF0);
+	DrawUtf8Pixels(display, x + pad, y + GuiScale(20), panel_w - 2 * pad,
+		GuiScale(34), 26, "Menu", 0xF0, 0xF0, 0xF0);
 	for (i = 0; i < 3; i++)
 	{
 		int item_y = row_y + i * row_gap;
 		if (i == g_main_menu_selection)
 			QueueUITextWithRowHighlightPixels(display, x + pad, item_y,
 				panel_w - 2 * pad, 30, 22, items[i], 0xFF, 0xFF, 0x00,
-				x + 12, panel_w - 24, 34, selected);
+				x + GuiScale(12), panel_w - GuiScale(24), GuiScale(34), selected);
 		else
 			DrawUtf8Pixels(display, x + pad, item_y, panel_w - 2 * pad,
-				30, 22, items[i], 0xD0, 0xD0, 0xD0);
+				GuiScale(30), 22, items[i], 0xD0, 0xD0, 0xD0);
 	}
-	DrawUtf8Pixels(display, x + pad, y + panel_h - 30,
-		panel_w - 2 * pad, 20, 14, "A: select    B: close",
+	DrawUtf8Pixels(display, x + pad, y + panel_h - GuiScale(30),
+		panel_w - 2 * pad, GuiScale(20), 14, "A: select    B: close",
 		0x90, 0x90, 0xA0);
 }
 
@@ -2615,34 +2630,36 @@ static void RenderOptionsPanel(SDL_Surface *display, ErmReader_RTD *rtd)
 {
 	SDL_Rect panel, border;
 	int panel_w = display->w * 3 / 5;
-	int panel_h = 500;
+	int panel_h = GuiScale(500);
 	int x, y;
-	int pad = 24, row_y, row_gap = 38, i;
+	int pad = GuiScale(24), row_y, row_gap = GuiScale(38), i;
 	Uint32 selected = SDL_MapRGBA(display->format, 0x2E, 0x2E, 0x5E, 0xFF);
-	char row_text[9][96], rotation[32];
-	const char *labels[9] = {
+	char row_text[10][96], rotation[32], gui_size[24];
+	const char *labels[10] = {
 		"Night mode", "Reading direction", "Dual-page mode",
 		"Spread orientation", "Cover-page offset", "Page rotation",
-		"Page fit", "Controller layout", "Rotate face buttons"
+		"Page fit", "Controller layout", "Rotate face buttons", "GUI font size"
 	};
-	const char *values[9];
+	const char *values[10];
 
-	if (panel_w < 360) panel_w = display->w - 24;
-	if (panel_w > 560) panel_w = 560;
-	if (panel_h > display->h - 24) panel_h = display->h - 24;
+	if (panel_w < GuiScale(360)) panel_w = display->w - GuiScale(24);
+	if (panel_w > GuiScale(560)) panel_w = GuiScale(560);
+	if (panel_h > display->h - GuiScale(24)) panel_h = display->h - GuiScale(24);
 	x = (display->w - panel_w) / 2;
 	y = (display->h - panel_h) / 2;
-	row_y = y + 78;
+	row_y = y + GuiScale(78);
 
+	snprintf(gui_size, sizeof(gui_size), "%d px", rtd->gui_font_size);
+	values[9] = gui_size;
 	values[0] = rtd->night ? "On" : "Off";
 	values[1] = rtd->right_to_left ? "Right to left" : "Left to right";
 	values[2] = rtd->side_by_side ? "On" : "Off";
 	values[3] = rtd->spread_vertical ? "Vertical" : "Horizontal";
 	values[4] = rtd->cover_page_offset ? "On" : "Off";
 	snprintf(rotation, sizeof(rotation), "%d degrees",
-		(rtd->doc->rotation & 3) * 90);
+		(rtd->doc ? (rtd->doc->rotation & 3) : 0) * 90);
 	values[5] = rotation;
-	values[6] = rtd->doc->fit_method == HEIGHT ? "Height"
+	values[6] = !rtd->doc ? "Unavailable" : rtd->doc->fit_method == HEIGHT ? "Height"
 		: rtd->doc->fit_method == PAGE ? "Page" : "Width";
 	values[7] = rtd->xbox_layout ? "Xbox" : "Nintendo";
 	values[8] = rtd->face_buttons_rotate ? "On" : "Off";
@@ -2651,16 +2668,16 @@ static void RenderOptionsPanel(SDL_Surface *display, ErmReader_RTD *rtd)
 	SDL_FillRect(display, &panel,
 		SDL_MapRGBA(display->format, 0x30, 0x30, 0x30, 0xF4));
 	border = panel;
-	border.h = 2;
+	border.h = GuiScale(2);
 	SDL_FillRect(display, &border,
 		SDL_MapRGBA(display->format, 0x88, 0x88, 0x98, 0xFF));
-	border.y = y + panel_h - 2;
+	border.y = y + panel_h - GuiScale(2);
 	SDL_FillRect(display, &border,
 		SDL_MapRGBA(display->format, 0x88, 0x88, 0x98, 0xFF));
 
-	DrawUtf8Pixels(display, x + pad, y + 18, panel_w - 2 * pad,
-		34, 26, "Options", 0xF0, 0xF0, 0xF0);
-	for (i = 0; i < 9; i++) {
+	DrawUtf8Pixels(display, x + pad, y + GuiScale(18), panel_w - 2 * pad,
+		GuiScale(34), 26, "Options", 0xF0, 0xF0, 0xF0);
+	for (i = 0; i < 10; i++) {
 		int item_y = row_y + i * row_gap;
 		int disabled = (i == 3 || i == 4) && !rtd->side_by_side;
 		Uint8 color = disabled ? 0x70 : 0xD8;
@@ -2669,13 +2686,13 @@ static void RenderOptionsPanel(SDL_Surface *display, ErmReader_RTD *rtd)
 		if (i == g_options_selection)
 			QueueUITextWithRowHighlightPixels(display, x + pad, item_y,
 				panel_w - 2 * pad, 28, 19, row_text[i], 0xFF, 0xFF, 0x00,
-				x + 12, panel_w - 24, 32, selected);
+				x + GuiScale(12), panel_w - GuiScale(24), GuiScale(32), selected);
 		else
 			DrawUtf8Pixels(display, x + pad, item_y, panel_w - 2 * pad,
-				28, 19, row_text[i], color, color, color);
+				GuiScale(28), GuiScale(19), row_text[i], color, color, color);
 	}
-	DrawUtf8Pixels(display, x + pad, y + panel_h - 34,
-		panel_w - 2 * pad, 20, 14,
+	DrawUtf8Pixels(display, x + pad, y + panel_h - GuiScale(34),
+		panel_w - 2 * pad, GuiScale(20), 14,
 		"Up/Down: choose   Left/Right or A: change   B: back",
 		0x90, 0x90, 0xA0);
 }
@@ -2718,12 +2735,12 @@ static RState OptionsInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *fla
 		return MAIN_MENU;
 	}
 	if (button == SDL_CONTROLLER_BUTTON_DPAD_UP) {
-		g_options_selection = (g_options_selection + 8) % 9;
+		g_options_selection = (g_options_selection + 9) % 10;
 		*flags |= FLAG_RENDER;
 		return OPTIONS;
 	}
 	if (button == SDL_CONTROLLER_BUTTON_DPAD_DOWN) {
-		g_options_selection = (g_options_selection + 1) % 9;
+		g_options_selection = (g_options_selection + 1) % 10;
 		*flags |= FLAG_RENDER;
 		return OPTIONS;
 	}
@@ -2793,6 +2810,12 @@ static RState OptionsInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *fla
 			break;
 		case 8:
 			rtd->face_buttons_rotate = !rtd->face_buttons_rotate;
+			break;
+		case 9:
+			rtd->gui_font_size += direction * 2;
+			if (rtd->gui_font_size < 14) rtd->gui_font_size = 14;
+			if (rtd->gui_font_size > 30) rtd->gui_font_size = 30;
+			g_gui_font_size = rtd->gui_font_size;
 			break;
 		default:
 			break;
@@ -2963,29 +2986,47 @@ static void SelectChord(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags)
 			break;
 		case SDL_CONTROLLER_BUTTON_DPAD_LEFT:
 		case SDL_CONTROLLER_BUTTON_DPAD_RIGHT:
-			if (doc)
-			{
-				if (button == SDL_CONTROLLER_BUTTON_DPAD_LEFT) {
-					ErmReader_RotateRight(doc);
-					ShowActionMessage("Rotate +90");
-				} else {
-					ErmReader_RotateLeft(doc);
-					ShowActionMessage("Rotate -90");
+			if (db_cycle_reading_font(button == SDL_CONTROLLER_BUTTON_DPAD_LEFT ? -1 : 1) == 0) {
+				const char *family = db_get_reading_font();
+				char message[80];
+				if (family) {
+					snprintf(rtd->reading_font, sizeof(rtd->reading_font), "%s", family);
+					ErmReader_SaveSettings(rtd);
 				}
-				doc->xoffset = doc->yoffset = 0;
+				if (doc && db_is_reflowable(doc->doc)) {
+					if (LayoutDocumentForViewport(rtd, display) == 0)
+						snprintf(message, sizeof(message), "Font: %.68s",
+							family ? family : "Default");
+					else
+						snprintf(message, sizeof(message), "Font change failed");
+				} else {
+					snprintf(message, sizeof(message), "Font: %.68s",
+						family ? family : "Default");
+				}
+				/* Queue feedback after the live-document relayout and request a
+				 * frame even when the document is fixed-layout. */
+				ShowActionMessage(message);
 				*flags |= FLAG_RENDER;
 			}
 			break;
 		case SDL_CONTROLLER_BUTTON_DPAD_UP:
-			if (doc && rtd->side_by_side && doc->page_count > 1)
-			{
-				rtd->spread_vertical = !rtd->spread_vertical;
-				ShowActionMessage(rtd->spread_vertical ? "Vertical spread" : "Horizontal spread");
-				doc->xoffset = doc->yoffset = 0;
-				if (LayoutDocumentForViewport(rtd, display))
-					*flags |= FLAG_QUIT;
+		case SDL_CONTROLLER_BUTTON_DPAD_DOWN:
+			if (doc) {
+				int delta = button == SDL_CONTROLLER_BUTTON_DPAD_UP ? 1 : -1;
+				rtd->reading_font_size += delta;
+				if (rtd->reading_font_size < 8) rtd->reading_font_size = 8;
+				if (rtd->reading_font_size > 32) rtd->reading_font_size = 32;
+				if (db_is_reflowable(doc->doc)) {
+					if (LayoutDocumentForViewport(rtd, display))
+						*flags |= FLAG_QUIT;
+					*flags |= FLAG_RENDER;
+				}
+				{
+					char message[96];
+					snprintf(message, sizeof(message), "Font size: %d pt", rtd->reading_font_size);
+					ShowActionMessage(message);
+				}
 				ErmReader_SaveSettings(rtd);
-				*flags |= FLAG_RENDER;
 			}
 			break;
 		case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER:
@@ -3054,6 +3095,9 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 	bool state_dirty = false;
 	Uint32 state_save_at = 0;
 	int exit_status = 0;
+
+	g_gui_font_size = rtd->gui_font_size >= 14 && rtd->gui_font_size <= 30
+		? rtd->gui_font_size : 21;
 	
 	if (SDL_Init( SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER ))
 	{
@@ -3170,7 +3214,7 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 			else if (g_state == MAIN_MENU)
 				g_main_menu_selection = (g_main_menu_selection + (g_list_nav_dir > 0 ? 1 : 2)) % 3;
 			else if (g_state == OPTIONS)
-				g_options_selection = (g_options_selection + (g_list_nav_dir > 0 ? 1 : 8)) % 9;
+				g_options_selection = (g_options_selection + (g_list_nav_dir > 0 ? 1 : 9)) % 10;
 			g_list_nav_next = SDL_GetTicks() + LIST_NAV_RATE_MS;
 			flags |= FLAG_RENDER;
 		}		if (g_page_indicator_until && SDL_TICKS_PASSED(SDL_GetTicks(), g_page_indicator_until))		{

@@ -2995,6 +2995,11 @@ static void SelectChord(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags)
 			break;
 		case SDL_CONTROLLER_BUTTON_DPAD_LEFT:
 		case SDL_CONTROLLER_BUTTON_DPAD_RIGHT:
+			/* Reading-family overrides apply only to reflowable documents.
+			 * Keep the shortcut available with no document open so the next
+			 * EPUB can use the selected family, but ignore it for fixed pages. */
+			if (doc && !db_is_reflowable(doc->doc))
+				break;
 			if (db_cycle_reading_font(button == SDL_CONTROLLER_BUTTON_DPAD_LEFT ? -1 : 1) == 0) {
 				const char *family = db_get_reading_font();
 				char message[80];

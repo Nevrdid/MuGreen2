@@ -1169,6 +1169,7 @@ static void RenderTOCContent(SDL_Surface *display, int panel_width)
 	Uint32 sel_bg;
 	int panel_extent, content_w, content_h, origin_x, origin_y;
 	int x0, y0, line_h, visual_line_h, max_lines, start, i, indent, text_w;
+	int pad = GuiScale(8), row_step = GuiScale(36), indent_step = GuiScale(21);
 	Uint8 er, eg, eb;
 
 	if (!g_toc_active) return;
@@ -1196,12 +1197,12 @@ static void RenderTOCContent(SDL_Surface *display, int panel_width)
 
 	sel_bg = SDL_MapRGBA(display->format, 0x2E, 0x2E, 0x5E, 0xFF);
 
-	x0 = origin_x + 8;
-	y0 = origin_y + 8;
-	DrawUtf8(display, x0, y0, content_w - 16, 27,
+	x0 = origin_x + pad;
+	y0 = origin_y + pad;
+	line_h = GuiScale(27);
+	DrawUtf8(display, x0, y0, content_w - 2 * pad, line_h,
 		"Table of Contents", 0xE8, 0xE8, 0xE8);
-	y0 += 36;
-	line_h = 27;
+	y0 += row_step;
 	visual_line_h = (line_h * 4 + 2) / 3;
 	if (visual_line_h < line_h) visual_line_h = line_h;
 	max_lines = (origin_y + content_h - y0) / visual_line_h;
@@ -1235,8 +1236,8 @@ static void RenderTOCContent(SDL_Surface *display, int panel_width)
 			er = eg = eb = 0xB8;
 		}
 
-		indent = x0 + g_toc_entries[i].depth * 21;
-		text_w = origin_x + content_w - indent - 10;
+		indent = x0 + g_toc_entries[i].depth * indent_step;
+		text_w = origin_x + content_w - indent - GuiScale(10);
 		if (text_w < 8) text_w = 8;
 		{
 			/* Keep the tree marker and title in one MuPDF text run. Separate
@@ -1249,7 +1250,7 @@ static void RenderTOCContent(SDL_Surface *display, int panel_width)
 				n->title ? n->title : "");
 			if (i == g_toc_sel)
 				QueueUITextWithRowHighlight(display, indent + 2, y,
-					text_w, line_h, 21, row, er, eg, eb,
+					text_w, line_h, GuiScale(21), row, er, eg, eb,
 					origin_x, content_w, visual_line_h, sel_bg);
 			else
 				DrawUtf8(display, indent + 2, y, text_w, line_h,
@@ -2589,11 +2590,11 @@ static void RenderHelpContent(SDL_Surface *display, ErmReader_RTD *rtd)
 static void RenderMainMenu(SDL_Surface *display)
 {
 	SDL_Rect panel, border;
-	int panel_w = display->w < 480 ? display->w - 24 : 420;
-	int panel_h = 244;
+	int panel_w = display->w < GuiScale(480) ? display->w - GuiScale(24) : GuiScale(420);
+	int panel_h = GuiScale(244);
 	int x = (display->w - panel_w) / 2;
 	int y = (display->h - panel_h) / 2;
-	int pad = 24, row_y = y + 76, row_gap = 44, i;
+	int pad = GuiScale(24), row_y = y + GuiScale(76), row_gap = GuiScale(44), i;
 	const char *items[] = { "Options", "Help", "Exit" };
 	Uint32 background = SDL_MapRGBA(display->format, 0x20, 0x20, 0x20, 0xF4);
 	Uint32 outline = SDL_MapRGBA(display->format, 0x88, 0x88, 0x98, 0xFF);
@@ -2602,26 +2603,26 @@ static void RenderMainMenu(SDL_Surface *display)
 	panel.x = x; panel.y = y; panel.w = panel_w; panel.h = panel_h;
 	SDL_FillRect(display, &panel, background);
 	border = panel;
-	border.h = 2; SDL_FillRect(display, &border, outline);
-	border.y = y + panel_h - 2; SDL_FillRect(display, &border, outline);
-	border = panel; border.w = 2; SDL_FillRect(display, &border, outline);
-	border.x = x + panel_w - 2; SDL_FillRect(display, &border, outline);
+	border.h = GuiScale(2); SDL_FillRect(display, &border, outline);
+	border.y = y + panel_h - GuiScale(2); SDL_FillRect(display, &border, outline);
+	border = panel; border.w = GuiScale(2); SDL_FillRect(display, &border, outline);
+	border.x = x + panel_w - GuiScale(2); SDL_FillRect(display, &border, outline);
 
-	DrawUtf8Pixels(display, x + pad, y + 20, panel_w - 2 * pad,
-		34, 26, "Menu", 0xF0, 0xF0, 0xF0);
+	DrawUtf8Pixels(display, x + pad, y + GuiScale(20), panel_w - 2 * pad,
+		GuiScale(34), GuiScale(26), "Menu", 0xF0, 0xF0, 0xF0);
 	for (i = 0; i < 3; i++)
 	{
 		int item_y = row_y + i * row_gap;
 		if (i == g_main_menu_selection)
 			QueueUITextWithRowHighlightPixels(display, x + pad, item_y,
-				panel_w - 2 * pad, 30, 22, items[i], 0xFF, 0xFF, 0x00,
-				x + 12, panel_w - 24, 34, selected);
+				panel_w - 2 * pad, GuiScale(30), GuiScale(22), items[i], 0xFF, 0xFF, 0x00,
+				x + GuiScale(12), panel_w - GuiScale(24), GuiScale(34), selected);
 		else
 			DrawUtf8Pixels(display, x + pad, item_y, panel_w - 2 * pad,
 				30, 22, items[i], 0xD0, 0xD0, 0xD0);
 	}
-	DrawUtf8Pixels(display, x + pad, y + panel_h - 30,
-		panel_w - 2 * pad, 20, 14, "A: select    B: close",
+	DrawUtf8Pixels(display, x + pad, y + panel_h - GuiScale(30),
+		panel_w - 2 * pad, GuiScale(20), GuiScale(14), "A: select    B: close",
 		0x90, 0x90, 0xA0);
 }
 
@@ -2634,7 +2635,7 @@ static void RenderOptionsPanel(SDL_Surface *display, ErmReader_RTD *rtd)
 	int pad = GuiScale(24), row_y, row_gap = GuiScale(38), i;
 	Uint32 selected = SDL_MapRGBA(display->format, 0x2E, 0x2E, 0x5E, 0xFF);
 	char row_text[10][96], rotation[32], gui_size[24];
-	const char *labels[9] = {
+	const char *labels[10] = {
 		"Night mode", "Reading direction", "Dual-page mode",
 		"Spread orientation", "Cover-page offset", "Page rotation",
 		"Page fit", "Controller layout", "Rotate face buttons", "GUI font size"

@@ -641,6 +641,23 @@ static bool ParseGuiFontSizeSetting(const char *line, int *value)
 	return true;
 }
 
+static bool ParseReadingFontSizeSetting(const char *line, int *value)
+{
+	const char *key = "reading_font_size=";
+	size_t n = strlen(key);
+	char *end;
+	long parsed;
+	if (strncmp(line, key, n)) return false;
+	errno = 0;
+	parsed = strtol(line + n, &end, 10);
+	if (end == line + n || errno || parsed < 8 || parsed > 32
+		|| (*end != '\n' && *end != '\r' && *end != 0))
+		return false;
+	if (*end == '\r' && end[1] != '\n' && end[1] != 0) return false;
+	*value = (int)parsed;
+	return true;
+}
+
 static bool ParseBooleanSetting( const char *line, const char *key, bool *value )
 {
 	size_t n = strlen( key );
@@ -685,6 +702,7 @@ void	ErmReader_LoadSettings( ErmReader_RTD *rtd )
 		(void)ParseIntegerSetting(line, "toc_panel_width=", &rtd->toc_panel_width);
 		(void)ParseIntegerSetting(line, "help_panel_width=", &rtd->help_panel_width);
 		(void)ParseGuiFontSizeSetting(line, &rtd->gui_font_size);
+		(void)ParseReadingFontSizeSetting(line, &rtd->reading_font_size);
 	}
 	
 	fclose( file );
@@ -704,13 +722,13 @@ void	ErmReader_SaveSettings( ErmReader_RTD *rtd )
 	
 	{
 		int written = snprintf(content, sizeof(content),
-			"night=%d\nright_to_left=%d\nside_by_side=%d\nspread_vertical=%d\ncover_page_offset=%d\nxbox_layout=%d\nface_buttons_rotate=%d\ntoc_panel_width=%d\nhelp_panel_width=%d\ngui_font_size=%d\n",
+			"night=%d\nright_to_left=%d\nside_by_side=%d\nspread_vertical=%d\ncover_page_offset=%d\nxbox_layout=%d\nface_buttons_rotate=%d\ntoc_panel_width=%d\nhelp_panel_width=%d\ngui_font_size=%d\nreading_font_size=%d\n",
 			rtd->night ? 1 : 0, rtd->right_to_left ? 1 : 0,
 			rtd->side_by_side ? 1 : 0, rtd->spread_vertical ? 1 : 0,
 			rtd->cover_page_offset ? 1 : 0,
 			rtd->xbox_layout ? 1 : 0, rtd->face_buttons_rotate ? 1 : 0,
 			rtd->toc_panel_width, rtd->help_panel_width,
-			rtd->gui_font_size);
+			rtd->gui_font_size, rtd->reading_font_size);
 		if (written < 0 || (size_t)written >= sizeof(content))
 			return;
 	}

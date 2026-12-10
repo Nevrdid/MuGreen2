@@ -1,0 +1,14 @@
+--- a/source/fitz/unlibarchive.c
++++ b/source/fitz/unlibarchive.c
+@@ -175,7 +175,10 @@
+ 
+ 	arch->archive = archive_read_new();
+ 	archive_read_support_filter_all(arch->archive);
+-	archive_read_support_format_all(arch->archive);
++	/* Keep filters broad for fz_open_libarchived(), but limit archive formats. */
++	archive_read_support_format_zip(arch->archive);
++	archive_read_support_format_rar(arch->archive);
++	archive_read_support_format_rar5(arch->archive);
+ 
+ 	arch->ctx = ctx;
+ 	r = archive_read_set_seek_callback(arch->archive, libarchive_seek);

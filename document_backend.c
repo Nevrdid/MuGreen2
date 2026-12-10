@@ -720,6 +720,9 @@ int db_layout(db_doc *d, int *page, float width, float height, float em)
 		if (old_page >= 0)
 			bookmark = fz_make_bookmark(ctx, d->doc,
 				fz_location_from_page_number(ctx, d->doc, old_page));
+		/* db_configure_font() may have updated the context user CSS just
+		 * before this call. MuPDF 1.24 applies it when this existing document
+		 * is laid out again; keep the bookmark on the pre-change document. */
 		fz_layout_document(ctx, d->doc, width, height, em);
 		new_count = fz_count_pages(ctx, d->doc);
 		if (new_count <= 0)

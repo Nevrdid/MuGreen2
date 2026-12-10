@@ -1280,7 +1280,7 @@ int db_render_ui_text(db_doc *d, int width, int height,
 			if (ui_html_appendf(&html,
 				"<div style=\"display:block;margin-top:%dpx;margin-left:%dpx;"
 				"margin-right:0;margin-bottom:0;padding:0;width:%dpx;height:%dpx;"
-				"white-space:nowrap;overflow:hidden;font-family:inherit;font-size:%dpx;"
+				"white-space:nowrap;font-family:inherit;font-size:%dpx;"
 				"line-height:%dpx;color:#%02X%02X%02X;\">",
 				margin_top, x, max_width, line_height, font_size,
 				line_height, item->r, item->g, item->b)

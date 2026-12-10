@@ -1121,60 +1121,29 @@ static const unsigned char *ui_utf8_next(const unsigned char *p, int *rune)
 static int ui_html_append_escaped(ui_html_builder *b, const char *text,
 	int max_width, int font_size)
 {
-	const unsigned char *start = (const unsigned char *)text;
-	const unsigned char *p = start, *end;
-	int used = 0, rune, truncated = 0;
-
+	const unsigned char *p = (const unsigned char *)text, *start = p;
+	(void)max_width;
+	(void)font_size;
 	while (*p) {
-		const unsigned char *next = ui_utf8_next(p, &rune);
-		int advance = ui_estimate_glyph_width(rune, font_size);
-		if (used + advance > max_width) {
-			truncated = 1;
-			break;
-		}
-		used += advance;
-		p = next;
-	}
-	end = p;
-
-	p = start;
-	while (p < end) {
 		const char *replacement = NULL;
-		switch (*p) {
-		case ' ': replacement = "&#160;"; break;
-		case '&': replacement = "&amp;"; break;
-		case '<': replacement = "&lt;"; break;
-		case '>': replacement = "&gt;"; break;
-		case '"': replacement = "&quot;"; break;
-		case '\'': replacement = "&#39;"; break;
-		case '\r':
-		case '\n':
-		case '\t':
-			if (p > start && ui_html_appendf(b, "%.*s", (int)(p - start), start))
-				return -1;
-			if (ui_html_appendf(b, " "))
-				return -1;
-			p++;
-			start = p;
-			continue;
-		default:
-			break;
+		if (*p == ' ') replacement = "&#160;";
+		else if (*p == '&') replacement = "&amp;";
+		else if (*p == '<') replacement = "&lt;";
+		else if (*p == '>') replacement = "&gt;";
+		else if (*p == '"') replacement = "&quot;";
+		else if (*p == 39) replacement = "&#39;";
+		else if (*p == '\r' || *p == '\n' || *p == '\t') {
+			if (p > start && ui_html_appendf(b, "%.*s", (int)(p - start), start)) return -1;
+			if (ui_html_appendf(b, " ")) return -1;
+			p++; start = p; continue;
 		}
 		if (replacement) {
-			if (p > start && ui_html_appendf(b, "%.*s", (int)(p - start), start))
-				return -1;
-			if (ui_html_appendf(b, "%s", replacement))
-				return -1;
-			p++;
-			start = p;
-		} else {
-			p++;
-		}
+			if (p > start && ui_html_appendf(b, "%.*s", (int)(p - start), start)) return -1;
+			if (ui_html_appendf(b, "%s", replacement)) return -1;
+			p++; start = p;
+		} else p++;
 	}
-	if (p > start && ui_html_appendf(b, "%.*s", (int)(p - start), start))
-		return -1;
-	if (truncated && used + (font_size * 2 + 2) / 3 <= max_width)
-		return ui_html_appendf(b, "…");
+	if (p > start && ui_html_appendf(b, "%.*s", (int)(p - start), start)) return -1;
 	return 0;
 }
 

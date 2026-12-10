@@ -33,7 +33,6 @@ struct db_doc {
 	fz_display_list	*list;
 	int		list_page;
 	fz_rect		bounds;		/* page bounds (may not start at 0,0) */
-	char		*path;
 };
 
 static fz_context *g_ctx;
@@ -576,8 +575,6 @@ db_open_result db_open(const char *path, db_doc **out, char *message, size_t mes
 	}
 	d->ctx = ctx;
 	d->list_page = -1;
-	d->path = strdup(p);
-	if (!d->path) { free(d); free(p); ctx_release(); copy_message(message, message_size, "out of memory storing document path"); return DB_OPEN_NO_MEMORY; }
 	fz_var(password_required);
 	fz_var(tracking_alloc_failed);
 	fz_try(ctx)
@@ -611,7 +608,6 @@ db_open_result db_open(const char *path, db_doc **out, char *message, size_t mes
 		copy_message(message, message_size, fz_caught_message(ctx));
 		if (d->doc)
 			fz_drop_document(ctx, d->doc);
-		free(d->path);
 		free(d->page_errors);
 		free(d->page_warning_reported);
 		free(d->page_bounds);
@@ -669,82 +665,12 @@ void db_close(db_doc *d)
 		return;
 	drop_list(d);
 	fz_drop_document(d->ctx, d->doc);
-	free(d->path);
 	free(d->page_errors);
 	free(d->page_warning_reported);
 	free(d->page_bounds);
 	free(d->page_bounds_valid);
 	free(d);
 	ctx_release();
-}
-
-int db_reopen_for_font(db_doc *d, int *page, float width, float height, float em)
-{
-	fz_context *ctx;
-	fz_document *replacement = NULL;
-	fz_bookmark bookmark = 0;
-	fz_location location;
-	unsigned char *errors = NULL, *warnings = NULL, *bounds_valid = NULL;
-	fz_rect *bounds = NULL;
-	int count = 0, new_page = 0, ok = 1;
-	if (!d || !page || !d->reflowable || !d->path ||
-		!isfinite(width) || !isfinite(height) || !isfinite(em) ||
-		width <= 0 || height <= 0 || em <= 0)
-		return -1;
-	ctx = d->ctx;
-	fz_var(bookmark); fz_var(location); fz_var(replacement);
-	fz_var(errors); fz_var(warnings); fz_var(bounds); fz_var(bounds_valid);
-	fz_try(ctx)
-	{
-		bookmark = fz_make_bookmark(ctx, d->doc,
-			fz_location_from_page_number(ctx, d->doc, *page));
-		replacement = fz_open_document(ctx, d->path);
-		if (fz_needs_password(ctx, replacement))
-			fz_throw(ctx, FZ_ERROR_GENERIC, "document requires a password");
-		fz_layout_document(ctx, replacement, width, height, em);
-		count = fz_count_pages(ctx, replacement);
-		if (count <= 0)
-			fz_throw(ctx, FZ_ERROR_GENERIC, "reflowable document has no pages");
-		location = fz_lookup_bookmark(ctx, replacement, bookmark);
-		new_page = fz_page_number_from_location(ctx, replacement, location);
-		/* Bookmarks are normally stable across reflow. Some EPUB handlers,
-		 * however, resolve a bookmark created by a separately opened document
-		 * to its first location. In that case retain the reader's relative
-		 * position instead of silently jumping to the beginning. */
-		if (*page > 0 && new_page == 0 && d->page_count > 1)
-			new_page = (int)(((double)*page * (count - 1)
-				/ (d->page_count - 1)) + 0.5);
-		errors = calloc((size_t)count, 1);
-		warnings = calloc((size_t)count, 1);
-		bounds = calloc((size_t)count, sizeof(*bounds));
-		bounds_valid = calloc((size_t)count, 1);
-		if (!errors || !warnings || !bounds || !bounds_valid)
-			fz_throw(ctx, FZ_ERROR_GENERIC, "out of memory updating font layout metadata");
-	}
-	fz_catch(ctx)
-	{
-		set_error(d, fz_caught_message(ctx));
-		ok = 0;
-	}
-	if (!ok)
-	{
-		if (replacement) fz_drop_document(ctx, replacement);
-		free(errors); free(warnings); free(bounds); free(bounds_valid);
-		return -1;
-	}
-	drop_list(d);
-	fz_drop_document(ctx, d->doc);
-	d->doc = replacement;
-	free(d->page_errors); free(d->page_warning_reported);
-	free(d->page_bounds); free(d->page_bounds_valid);
-	d->page_errors = errors; d->page_warning_reported = warnings;
-	d->page_bounds = bounds; d->page_bounds_valid = bounds_valid;
-	d->page_count = count;
-	if (new_page < 0) new_page = 0;
-	if (new_page >= count) new_page = count - 1;
-	*page = new_page;
-	d->last_error[0] = 0;
-	return count;
 }
 
 int db_page_count(db_doc *d)

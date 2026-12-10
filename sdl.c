@@ -3372,19 +3372,19 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 							StopHeldZoom();
 							g_main_menu_selection = 0;
 							g_state = MAIN_MENU;
-							flags |= FLAG_RENDER;
+							flags |= FLAG_OVERLAY;
 						}
 						else if (g_state == MAIN_MENU)
 						{
 							ListNavStop();
 							g_state = NORMAL;
-							flags |= FLAG_RENDER;
+							flags |= FLAG_OVERLAY;
 						}
 						else if (g_state == OPTIONS)
 						{
 							ListNavStop();
 							g_state = MAIN_MENU;
-							flags |= FLAG_RENDER;
+							flags |= FLAG_OVERLAY;
 						}
 						else if (g_state == TOC) g_state = TOCInput(rtd, button, &flags);
 						else if (g_state == HELP) g_state = HelpInput(rtd, button, &flags);
@@ -3394,7 +3394,7 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 					{
 						StopHeldZoom();
 						if (g_state != NORMAL || g_toc_active || g_help_active)
-						{ ListNavStop(); g_state = NORMAL; g_toc_active = g_help_active = false; flags |= FLAG_RENDER; }
+						{ ListNavStop(); g_state = NORMAL; g_toc_active = g_help_active = false; flags |= FLAG_OVERLAY; }
 						else CloseCurrentFile( rtd, &flags );
 						break;
 					}

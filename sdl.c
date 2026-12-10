@@ -2327,32 +2327,34 @@ static int	Render( ErmReader_RTD *rtd, int *failed_page, bool render_content, bo
 	}
 	if (render_overlay && g_overlay_fb)
 	{
-		bool page_indicator_visible;
-		bool action_message_visible;
-		SDL_FillRect(g_overlay_fb, NULL,
-			SDL_MapRGBA(g_overlay_fb->format, 0, 0, 0, 0));
-		if (ErmReader_IsDocValid(rtd))
-			RenderTOC(g_overlay_fb, rtd);
-		RenderHelp(g_overlay_fb, rtd);
-		if (g_state == MAIN_MENU)
-			RenderMainMenu(g_overlay_fb);
-		else if (g_state == OPTIONS)
-			RenderOptionsPanel(g_overlay_fb, rtd);
-		page_indicator_visible = ErmReader_IsDocValid(rtd) && g_state == NORMAL
+		bool page_indicator_visible = ErmReader_IsDocValid(rtd) && g_state == NORMAL
 			&& g_page_indicator_until
 			&& !SDL_TICKS_PASSED(SDL_GetTicks(), g_page_indicator_until);
-		action_message_visible = g_state == NORMAL && g_action_message[0]
+		bool action_message_visible = g_state == NORMAL && g_action_message[0]
 			&& g_action_message_until
 			&& !SDL_TICKS_PASSED(SDL_GetTicks(), g_action_message_until);
-		if (page_indicator_visible)
-			RenderLogicalPageIndicator(g_overlay_fb, rtd, rtd->doc);
-		if (action_message_visible)
-			RenderActionMessage(g_overlay_fb);
 		g_overlay_visible = g_toc_active || g_help_active
 			|| g_state == MAIN_MENU || g_state == OPTIONS
 			|| page_indicator_visible || action_message_visible;
+		/* An empty overlay needs no surface clear, text composition, upload,
+		 * or second texture copy. Its stale texture is simply not presented. */
 		if (g_overlay_visible)
+		{
+			SDL_FillRect(g_overlay_fb, NULL,
+				SDL_MapRGBA(g_overlay_fb->format, 0, 0, 0, 0));
+			if (ErmReader_IsDocValid(rtd))
+				RenderTOC(g_overlay_fb, rtd);
+			RenderHelp(g_overlay_fb, rtd);
+			if (g_state == MAIN_MENU)
+				RenderMainMenu(g_overlay_fb);
+			else if (g_state == OPTIONS)
+				RenderOptionsPanel(g_overlay_fb, rtd);
+			if (page_indicator_visible)
+				RenderLogicalPageIndicator(g_overlay_fb, rtd, rtd->doc);
+			if (action_message_visible)
+				RenderActionMessage(g_overlay_fb);
 			FlushUIText(g_overlay_fb, ErmReader_IsDocValid(rtd) ? rtd->doc->doc : NULL);
+		}
 	}
 	Present(render_content, render_overlay);
 	return *failed_page >= 0 ? -1 : 0;

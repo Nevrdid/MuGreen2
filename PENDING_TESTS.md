@@ -93,6 +93,7 @@ A code review or commit is not a build/device test. Record failures only while t
 - [ ] Build after the Phase 4 cleanup and latest backend/overlay changes.
 - [ ] Verify the per-page bounds cache on-device and compare spread/page-turn performance with the last known-good build.
 - [ ] Profile alternating between both pages of a dual-page spread and verify the two-entry display-list LRU avoids rebuilding either page until the cache is displaced; compare page-turn latency and memory use on the Cortex-A53 device.
+- [ ] Verify TOC/Help selection and hold-repeat, menu navigation, panel resizing, and page-indicator/action-message expiry update only the overlay; confirm the PDF content render count and content-texture uploads remain unchanged during overlay-only updates. Verify an empty overlay causes no overlay texture upload or composition copy.
 - [ ] Profile page-turn latency with different MuPDF store sizes, especially in dual-page mode.
 
 

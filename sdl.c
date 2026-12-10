@@ -2624,34 +2624,36 @@ static void RenderOptionsPanel(SDL_Surface *display, ErmReader_RTD *rtd)
 {
 	SDL_Rect panel, border;
 	int panel_w = display->w * 3 / 5;
-	int panel_h = 500;
+	int panel_h = GuiScale(500);
 	int x, y;
-	int pad = 24, row_y, row_gap = 38, i;
+	int pad = GuiScale(24), row_y, row_gap = GuiScale(38), i;
 	Uint32 selected = SDL_MapRGBA(display->format, 0x2E, 0x2E, 0x5E, 0xFF);
-	char row_text[9][96], rotation[32];
+	char row_text[10][96], rotation[32], gui_size[24];
 	const char *labels[9] = {
 		"Night mode", "Reading direction", "Dual-page mode",
 		"Spread orientation", "Cover-page offset", "Page rotation",
-		"Page fit", "Controller layout", "Rotate face buttons"
+		"Page fit", "Controller layout", "Rotate face buttons", "GUI font size"
 	};
-	const char *values[9];
+	const char *values[10];
 
 	if (panel_w < 360) panel_w = display->w - 24;
 	if (panel_w > 560) panel_w = 560;
 	if (panel_h > display->h - 24) panel_h = display->h - 24;
 	x = (display->w - panel_w) / 2;
 	y = (display->h - panel_h) / 2;
-	row_y = y + 78;
+	row_y = y + GuiScale(78);
 
+	snprintf(gui_size, sizeof(gui_size), "%d px", rtd->gui_font_size);
+	values[9] = gui_size;
 	values[0] = rtd->night ? "On" : "Off";
 	values[1] = rtd->right_to_left ? "Right to left" : "Left to right";
 	values[2] = rtd->side_by_side ? "On" : "Off";
 	values[3] = rtd->spread_vertical ? "Vertical" : "Horizontal";
 	values[4] = rtd->cover_page_offset ? "On" : "Off";
 	snprintf(rotation, sizeof(rotation), "%d degrees",
-		(rtd->doc->rotation & 3) * 90);
+		(rtd->doc ? (rtd->doc->rotation & 3) : 0) * 90);
 	values[5] = rotation;
-	values[6] = rtd->doc->fit_method == HEIGHT ? "Height"
+	values[6] = !rtd->doc ? "Unavailable" : rtd->doc->fit_method == HEIGHT ? "Height"
 		: rtd->doc->fit_method == PAGE ? "Page" : "Width";
 	values[7] = rtd->xbox_layout ? "Xbox" : "Nintendo";
 	values[8] = rtd->face_buttons_rotate ? "On" : "Off";
@@ -2667,9 +2669,9 @@ static void RenderOptionsPanel(SDL_Surface *display, ErmReader_RTD *rtd)
 	SDL_FillRect(display, &border,
 		SDL_MapRGBA(display->format, 0x88, 0x88, 0x98, 0xFF));
 
-	DrawUtf8Pixels(display, x + pad, y + 18, panel_w - 2 * pad,
-		34, 26, "Options", 0xF0, 0xF0, 0xF0);
-	for (i = 0; i < 9; i++) {
+	DrawUtf8Pixels(display, x + pad, y + GuiScale(18), panel_w - 2 * pad,
+		GuiScale(34), GuiScale(26), "Options", 0xF0, 0xF0, 0xF0);
+	for (i = 0; i < 10; i++) {
 		int item_y = row_y + i * row_gap;
 		int disabled = (i == 3 || i == 4) && !rtd->side_by_side;
 		Uint8 color = disabled ? 0x70 : 0xD8;
@@ -2677,14 +2679,14 @@ static void RenderOptionsPanel(SDL_Surface *display, ErmReader_RTD *rtd)
 			labels[i], values[i]);
 		if (i == g_options_selection)
 			QueueUITextWithRowHighlightPixels(display, x + pad, item_y,
-				panel_w - 2 * pad, 28, 19, row_text[i], 0xFF, 0xFF, 0x00,
-				x + 12, panel_w - 24, 32, selected);
+				panel_w - 2 * pad, GuiScale(28), GuiScale(19), row_text[i], 0xFF, 0xFF, 0x00,
+				x + GuiScale(12), panel_w - GuiScale(24), GuiScale(32), selected);
 		else
 			DrawUtf8Pixels(display, x + pad, item_y, panel_w - 2 * pad,
 				28, 19, row_text[i], color, color, color);
 	}
-	DrawUtf8Pixels(display, x + pad, y + panel_h - 34,
-		panel_w - 2 * pad, 20, 14,
+	DrawUtf8Pixels(display, x + pad, y + panel_h - GuiScale(34),
+		panel_w - 2 * pad, GuiScale(20), GuiScale(14),
 		"Up/Down: choose   Left/Right or A: change   B: back",
 		0x90, 0x90, 0xA0);
 }
@@ -2727,12 +2729,12 @@ static RState OptionsInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *fla
 		return MAIN_MENU;
 	}
 	if (button == SDL_CONTROLLER_BUTTON_DPAD_UP) {
-		g_options_selection = (g_options_selection + 8) % 9;
+		g_options_selection = (g_options_selection + 9) % 10;
 		*flags |= FLAG_RENDER;
 		return OPTIONS;
 	}
 	if (button == SDL_CONTROLLER_BUTTON_DPAD_DOWN) {
-		g_options_selection = (g_options_selection + 1) % 9;
+		g_options_selection = (g_options_selection + 1) % 10;
 		*flags |= FLAG_RENDER;
 		return OPTIONS;
 	}
@@ -2802,6 +2804,12 @@ static RState OptionsInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *fla
 			break;
 		case 8:
 			rtd->face_buttons_rotate = !rtd->face_buttons_rotate;
+			break;
+		case 9:
+			rtd->gui_font_size += direction * 2;
+			if (rtd->gui_font_size < 14) rtd->gui_font_size = 14;
+			if (rtd->gui_font_size > 30) rtd->gui_font_size = 30;
+			g_gui_font_size = rtd->gui_font_size;
 			break;
 		default:
 			break;
@@ -3182,7 +3190,7 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 			else if (g_state == MAIN_MENU)
 				g_main_menu_selection = (g_main_menu_selection + (g_list_nav_dir > 0 ? 1 : 2)) % 3;
 			else if (g_state == OPTIONS)
-				g_options_selection = (g_options_selection + (g_list_nav_dir > 0 ? 1 : 8)) % 9;
+				g_options_selection = (g_options_selection + (g_list_nav_dir > 0 ? 1 : 9)) % 10;
 			g_list_nav_next = SDL_GetTicks() + LIST_NAV_RATE_MS;
 			flags |= FLAG_RENDER;
 		}		if (g_page_indicator_until && SDL_TICKS_PASSED(SDL_GetTicks(), g_page_indicator_until))		{

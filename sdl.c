@@ -25,6 +25,8 @@
 #include <stdio.h>
 #include <string.h>
 #include <math.h>
+#include <limits.h>
+#include <stdint.h>
 /* SDL2 installations differ on whether the SDL2 directory itself is
  * part of the include path. Support both layouts without source changes. */
 #if defined(__has_include)
@@ -83,7 +85,7 @@ static TOCEntry	*g_toc_entries = NULL;
 static int	g_toc_count = 0, g_toc_sel = 0;
 static bool	g_toc_active = false;
 
-/* Tap Select for help; hold it as the hotkey for reader shortcuts. */
+/* Tap Select for the TOC; hold it as the hotkey for reader shortcuts. */
 static bool	g_select_button_held = false;
 static bool	g_select_chord_used = false;
 /* Face-button zoom repeats while held; a short press still zooms once. */
@@ -130,8 +132,9 @@ static const char	*g_help_lines[] = {
 	"X / Y          Zoom in / zoom out",
 	"L1 / R1        Previous / next in reading order",
 	"L2 / R2        Jump -10 / +10 pages (optional)",
-	"Start          Toggle table of contents",
-	"Select         Tap: help / hold: Hotkey",
+	"Start          Toggle help",
+	"TOC: L1/R1 narrow/widen; Help: L1/R1 widen/narrow (20-100%)",
+	"Select         Tap: table of contents / hold: Hotkey",
 	"B              Exit reader / cancel TOC or help",
 	"Guide          Exit / dismiss overlay (optional)",
 	"",
@@ -157,7 +160,7 @@ static const char	*g_help_lines[] = {
 	"Up/Down        Move selection",
 	"Left/Right     Collapse / expand sections",
 	"A              Jump to selected section",
-	"B              Close TOC",
+	"B / Select     Close TOC",
 	"Start          Close TOC",
 	"",
 	"Optional controls",
@@ -171,28 +174,98 @@ static const char	*g_help_lines[] = {
 	"License: AGPL-3.0-only",
 };
 #define HELP_LINE_COUNT	((int)(sizeof( g_help_lines ) / sizeof( g_help_lines[0] )))
+#define HELP_SECTION_COUNT 6
+static bool g_help_section_open[HELP_SECTION_COUNT] = { false, false, false, false, false, false };
+static int g_help_selected = 0;
+
+static int HelpSectionForLine(int line)
+{
+	const char *title = g_help_lines[line];
+	if (!strcmp(title, "Game controller controls")) return 0;
+	if (!strcmp(title, "Reader shortcuts")) return 1;
+	if (!strcmp(title, "Reading behaviour")) return 2;
+	if (!strcmp(title, "In document TOC")) return 3;
+	if (!strcmp(title, "Optional controls")) return 4;
+	if (!strcmp(title, "About ermReader")) return 5;
+	return -1;
+}
+
+static int HelpLineIsVisible(int line)
+{
+	int i, section = -1;
+	for (i = line; i >= 0; i--)
+	{
+		section = HelpSectionForLine(i);
+		if (section >= 0)
+			break;
+	}
+	return section < 0 || g_help_section_open[section] || HelpSectionForLine(line) >= 0;
+}
+
+static int HelpVisibleLineCount(void)
+{
+	int i, count = 0;
+	for (i = 0; i < HELP_LINE_COUNT; i++)
+		if (HelpLineIsVisible(i))
+			count++;
+	return count;
+}
+
+static int HelpLineAtVisibleIndex(int index)
+{
+	int i, visible = 0;
+	for (i = 0; i < HELP_LINE_COUNT; i++)
+	{
+		if (!HelpLineIsVisible(i))
+			continue;
+		if (visible++ == index)
+			return i;
+	}
+	return -1;
+}
 
 
 static SDL_Surface *DrawSurface(void);
 static Uint8 *DstPixel(SDL_Surface *d, int lx, int ly);
 void DrawString(SDL_Surface *display, int x, int y, const char *str, Uint32 color);
 
+typedef struct {
+	SDL_Surface *surface;
+	db_text_item item;
+	char *owned_text;
+	int background_padding_left, background_padding_right;
+	int background_y_offset, background_height;
+	Uint32 background_color;
+	int highlight_x, highlight_width, highlight_height;
+	Uint32 highlight_color;
+} PendingUIText;
+
+static PendingUIText *g_pending_ui_text;
+static int g_pending_ui_text_count;
+static int g_pending_ui_text_capacity;
+
+static void QueueUIText(SDL_Surface *display, int x, int y, int max_width,
+	int line_height, int font_size, const char *text, Uint8 r, Uint8 g, Uint8 b);
+static void FlushUIText(SDL_Surface *display, db_doc *doc);
+static void DrawStringBitmap(SDL_Surface *display, int x, int y,
+	const char *str, Uint32 color);
+static void DrawUtf8Bitmap(SDL_Surface *display, int x, int y, int max_w,
+	int line_h, const char *utf8, Uint8 r, Uint8 g, Uint8 b);
+
 /* Combined-spread geometry: offsets are device pixels from the spread's
  * leading top-left corner, allowing either page to move across the viewport. */
 
 static RState	OpenHelpPanel( unsigned short *flags );
-static void	RenderHelp( SDL_Surface *display );
-static void RenderHelpContent(SDL_Surface *display);
+static void	RenderHelp( SDL_Surface *display, ErmReader_RTD *rtd );
+static void RenderHelpContent(SDL_Surface *display, ErmReader_RTD *rtd);
 
-static void RenderHelp(SDL_Surface *display)
+static void RenderHelp(SDL_Surface *display, ErmReader_RTD *rtd)
 {
 	if (g_help_active)
-		RenderHelpContent(display);
+		RenderHelpContent(display, rtd);
 }
 
-static RState	HelpInput( Uint8 button, unsigned short *flags );
-static void	HelpStepScroll( int dir, int max_scroll );
-static int	HelpMaxScroll( SDL_Surface *display );
+static RState	HelpInput( ErmReader_RTD *rtd, Uint8 button, unsigned short *flags );
 static int	HelpMaxScrollForHeight( int height );
 
 /* ---- SDL2 display ----
@@ -267,7 +340,6 @@ static void	Present( void )
 	int ow, oh;
 	SDL_Rect dst;
 	double angle = (double)(((g_reader_rotation + g_display_rotation) & 3) * 90);
-
 	if (!g_fb || !g_texture)
 		return;
 	SDL_UpdateTexture(g_texture, NULL, g_fb->pixels, g_fb->pitch);
@@ -327,10 +399,7 @@ static const unsigned char bitmap_font[][7] = {
 	{0x00,0x00,0x1F,0x00,0x1F,0x00,0x00}, // 61: =
 	{0x08,0x04,0x02,0x01,0x02,0x04,0x08}, // 62: >
 	{0x0E,0x11,0x01,0x02,0x04,0x00,0x04}, // 63: ?
-	{0x0E,0x11,0x17,0x15,0x17,0x10,0x0E}, // 64: @
-	{0x0E,0x11,0x11,0x1F,0x11,0x11,0x11}, // 65: A
-	{0x1E,0x11,0x11,0x1E,0x11,0x11,0x1E}, // 66: B
-	{0x0E,0x11,0x10,0x10,0x10,0x11,0x0E}, // 67: C
+	{0x0E,0x11,0x17,0x15,0x17,0x10,0x0E}, // 64: @	{0x0E,0x11,0x11,0x1F,0x11,0x11,0x11}, // 65: A	{0x1E,0x11,0x11,0x1E,0x11,0x11,0x1E}, // 66: B	{0x0E,0x11,0x10,0x10,0x10,0x11,0x0E}, // 67: C
 	{0x1E,0x11,0x11,0x11,0x11,0x11,0x1E}, // 68: D
 	{0x1F,0x10,0x10,0x1E,0x10,0x10,0x1F}, // 69: E
 	{0x1F,0x10,0x10,0x1E,0x10,0x10,0x10}, // 70: F
@@ -393,76 +462,55 @@ static const unsigned char bitmap_font[][7] = {
 };
 
 
-// Draw a single character using bitmap font
-void DrawChar( SDL_Surface *display, int x, int y, char c, Uint32 color )
+// Emergency ASCII-only fallback, used only if MuPDF's UI text render fails.
+static void DrawCharBitmap(SDL_Surface *display, int x, int y, char c, Uint32 color)
 {
 	SDL_Rect pixel;
 	int row, col;
 	unsigned char bits;
-	
-	// Only handle printable ASCII characters
+
 	if (c < 32 || c > 126)
 		return;
-	
-	// Get the bitmap for this character
 	const unsigned char *char_bitmap = bitmap_font[c - 32];
-	
-	// Draw the character pixel by pixel
-	pixel.w = 2;  // Make pixels 2x2 for better visibility
+	pixel.w = 2;
 	pixel.h = 2;
-	
-	for (row = 0; row < 7; row++)
-	{
+	for (row = 0; row < 7; row++) {
 		bits = char_bitmap[row];
-		for (col = 0; col < 5; col++)
-		{
-			if (bits & (1 << (4 - col)))
-			{
+		for (col = 0; col < 5; col++) {
+			if (bits & (1 << (4 - col))) {
 				pixel.x = x + col * 2;
 				pixel.y = y + row * 2;
-				SDL_FillRect( display, &pixel, color );
+				SDL_FillRect(display, &pixel, color);
 			}
 		}
 	}
 }
 
-// Draw a string using bitmap font
-void DrawString( SDL_Surface *display, int x, int y, const char *str, Uint32 color )
+static void DrawStringBitmap(SDL_Surface *display, int x, int y,
+	const char *str, Uint32 color)
 {
 	int i;
-	int char_width = 12; // 5 pixels * 2 + 2 pixel spacing
-	
-	for (i = 0; str[i] != '\0'; i++)
-	{
-		DrawChar( display, x + i * char_width, y, str[i], color );
-	}
+	for (i = 0; str && str[i] != '\0'; i++)
+		DrawCharBitmap(display, x + i * 12, y, str[i], color);
 }
 
-/* UTF-8 text with the built-in 5x7 bitmap font: ASCII only, other characters show as '?', long text gets "...".
- * (The previous Pango/cairo path handled Arabic; shaped non-Latin text needs a TTF renderer, e.g. SDL2_ttf.) */
-static int	DrawUtf8( SDL_Surface *display, int x, int y, int max_w, int line_h,
-	const char *utf8, Uint8 r, Uint8 g, Uint8 b )
+static void DrawUtf8Bitmap(SDL_Surface *display, int x, int y, int max_w,
+	int line_h, const char *utf8, Uint8 r, Uint8 g, Uint8 b)
 {
-	const unsigned char	*p = (const unsigned char *)utf8;
-	char	buf[256];
-	int	char_width = 12, max_chars, n = 0;
-	
-	if (!utf8 || !*utf8 || max_w < char_width || line_h < 8)
-		return 0;
-	
-	max_chars = max_w / char_width;
-	if (max_chars > (int)sizeof( buf ) - 1)
-		max_chars = (int)sizeof( buf ) - 1;
-	
-	while (*p && n < max_chars)
-	{
-		if (*p < 0x80)
-		{
+	const unsigned char *p = (const unsigned char *)utf8;
+	char buf[256];
+	int max_chars, n = 0;
+
+	if (!utf8 || !*utf8 || max_w < 12 || line_h < 8)
+		return;
+	max_chars = max_w / 12;
+	if (max_chars > (int)sizeof(buf) - 1)
+		max_chars = (int)sizeof(buf) - 1;
+	while (*p && n < max_chars) {
+		if (*p < 0x80) {
 			buf[n++] = (*p >= 32 && *p < 127) ? (char)*p : ' ';
 			p++;
-		}
-		else
-		{
+		} else {
 			buf[n++] = '?';
 			p++;
 			while ((*p & 0xC0) == 0x80)
@@ -472,11 +520,358 @@ static int	DrawUtf8( SDL_Surface *display, int x, int y, int max_w, int line_h,
 	if (*p && n >= 3)
 		buf[n-1] = buf[n-2] = buf[n-3] = '.';
 	buf[n] = 0;
-	
-	DrawString( display, x, y, buf, SDL_MapRGB( display->format, r, g, b ) );
-	return line_h;
+	DrawStringBitmap(display, x, y, buf,
+		SDL_MapRGB(display->format, r, g, b));
 }
 
+static void QueueUIText(SDL_Surface *display, int x, int y, int max_width,
+	int line_height, int font_size, const char *text, Uint8 r, Uint8 g, Uint8 b)
+{
+	SDL_Rect clip;
+	PendingUIText *grown;
+	char *copy;
+	int right, bottom;
+
+	if (!display || !text || !*text || line_height <= 0)
+		return;
+	SDL_GetClipRect(display, &clip);
+	right = clip.x + clip.w;
+	bottom = clip.y + clip.h;
+	if (x < clip.x || y < clip.y || x >= right || y >= bottom)
+		return;
+	if (max_width <= 0 || max_width > right - x)
+		max_width = right - x;
+	if (line_height > bottom - y)
+		line_height = bottom - y;
+	if (max_width <= 0 || line_height <= 0)
+		return;
+	copy = strdup(text);
+	if (!copy) {
+		DrawUtf8Bitmap(display, x, y, max_width, line_height, text, r, g, b);
+		return;
+	}
+	if (g_pending_ui_text_count == g_pending_ui_text_capacity) {
+		int capacity = g_pending_ui_text_capacity
+			? g_pending_ui_text_capacity * 2 : 32;
+		grown = realloc(g_pending_ui_text,
+			(size_t)capacity * sizeof(*grown));
+		if (!grown) {
+			free(copy);
+			DrawUtf8Bitmap(display, x, y, max_width, line_height, text, r, g, b);
+			return;
+		}
+		g_pending_ui_text = grown;
+		g_pending_ui_text_capacity = capacity;
+	}
+	{
+		PendingUIText *pending = &g_pending_ui_text[g_pending_ui_text_count++];
+		pending->surface = display;
+		pending->owned_text = copy;
+		pending->item.text = copy;
+		pending->item.x = x;
+		pending->item.y = y;
+		pending->item.max_width = max_width;
+		pending->item.line_height = line_height;
+		pending->item.font_size = font_size;
+		pending->item.r = r;
+		pending->item.g = g;
+		pending->item.b = b;
+		pending->background_padding_left = 0;
+		pending->background_padding_right = 0;
+		pending->background_y_offset = 0;
+		pending->background_height = 0;
+		pending->background_color = 0;
+		pending->highlight_x = pending->highlight_width = pending->highlight_height = 0;
+		pending->highlight_color = 0;
+	}
+}
+
+static void QueueUITextWithBackground(SDL_Surface *display, int x, int y,
+	int max_width, int line_height, int font_size, const char *text,
+	Uint8 r, Uint8 g, Uint8 b, int pad_left, int pad_right,
+	int y_offset, int box_height, Uint32 background_color)
+{
+	int before = g_pending_ui_text_count;
+
+	QueueUIText(display, x, y, max_width, line_height, font_size,
+		text, r, g, b);
+	if (g_pending_ui_text_count > before) {
+		PendingUIText *pending = &g_pending_ui_text[g_pending_ui_text_count - 1];
+		pending->background_padding_left = pad_left;
+		pending->background_padding_right = pad_right;
+		pending->background_y_offset = y_offset;
+		pending->background_height = box_height;
+		pending->background_color = background_color;
+	}
+}
+
+/* TOC and Help share this glyph-measured row-highlight path. */
+static void QueueUITextWithRowHighlight(SDL_Surface *display, int x, int y,
+	int max_width, int line_height, int font_size, const char *text,
+	Uint8 r, Uint8 g, Uint8 b, int highlight_x, int highlight_width,
+	int highlight_height, Uint32 highlight_color)
+{
+	int before = g_pending_ui_text_count;
+
+	QueueUIText(display, x, y, max_width, line_height, font_size,
+		text, r, g, b);
+	if (g_pending_ui_text_count > before) {
+		PendingUIText *pending = &g_pending_ui_text[g_pending_ui_text_count - 1];
+		pending->highlight_x = highlight_x;
+		pending->highlight_width = highlight_width;
+		pending->highlight_height = highlight_height;
+		pending->highlight_color = highlight_color;
+	} else if (display && highlight_width > 0 && highlight_height > 0) {
+		/* QueueUIText already used the bitmap fallback. Redraw it over the
+		 * highlight so the fallback preserves the same text-on-top layering. */
+		SDL_Rect box = {
+			highlight_x, (y * 4 + 2) / 3,
+			highlight_width, highlight_height
+		};
+		SDL_FillRect(display, &box, highlight_color);
+		DrawUtf8Bitmap(display, x, y, max_width, line_height, text, r, g, b);
+	}
+}
+
+static SDL_Surface *g_cached_ui_surface;
+static unsigned long long g_cached_ui_hash;
+static int g_cached_ui_width, g_cached_ui_height, g_cached_ui_count;
+
+static unsigned long long UIHashBytes(unsigned long long hash, const void *data, size_t length)
+{
+	const unsigned char *p = (const unsigned char *)data;
+	size_t i;
+	for (i = 0; i < length; i++) { hash ^= p[i]; hash *= 1099511628211ULL; }
+	return hash;
+}
+
+static unsigned long long UIHashItems(const db_text_item *items, int count, int width, int height)
+{
+	unsigned long long hash = 1469598103934665603ULL;
+	int i;
+	hash = UIHashBytes(hash, &width, sizeof(width));
+	hash = UIHashBytes(hash, &height, sizeof(height));
+	hash = UIHashBytes(hash, &count, sizeof(count));
+	for (i = 0; i < count; i++) {
+		const db_text_item *item = &items[i];
+		hash = UIHashBytes(hash, &item->x, sizeof(item->x));
+		hash = UIHashBytes(hash, &item->y, sizeof(item->y));
+		hash = UIHashBytes(hash, &item->max_width, sizeof(item->max_width));
+		hash = UIHashBytes(hash, &item->line_height, sizeof(item->line_height));
+		hash = UIHashBytes(hash, &item->font_size, sizeof(item->font_size));
+		hash = UIHashBytes(hash, &item->r, sizeof(item->r));
+		hash = UIHashBytes(hash, &item->g, sizeof(item->g));
+		hash = UIHashBytes(hash, &item->b, sizeof(item->b));
+		if (item->text) hash = UIHashBytes(hash, item->text, strlen(item->text) + 1);
+	}
+	return hash;
+}
+
+static void FlushUIText(SDL_Surface *display, db_doc *doc)
+{
+	db_text_item *items = NULL;
+	unsigned char *rgba = NULL;
+	SDL_Surface *source = NULL, *rendered = NULL;
+	int count = 0, i, out = 0, stride = 0, result = -1;
+	int text_width;
+	unsigned long long hash = 0;
+
+	if (!display || !g_pending_ui_text_count) return;
+	text_width = display->w;
+	for (i = 0; i < g_pending_ui_text_count; i++)
+		if (g_pending_ui_text[i].surface == display) count++;
+	if (!count) return;
+	items = malloc((size_t)count * sizeof(*items));
+	if (items) {
+		int n = 0;
+		for (i = 0; i < g_pending_ui_text_count; i++)
+			if (g_pending_ui_text[i].surface == display) items[n++] = g_pending_ui_text[i].item;
+		hash = UIHashItems(items, count, text_width, display->h);
+		if (g_cached_ui_surface && g_cached_ui_width == text_width
+			&& g_cached_ui_height == display->h && g_cached_ui_count == count
+			&& g_cached_ui_hash == hash) {
+			rendered = g_cached_ui_surface;
+			result = 0;
+		} else if (doc) {
+			result = db_render_ui_text(doc, text_width, display->h,
+				items, count, &rgba, &stride);
+			if (result == 0 && rgba) {
+				source = SDL_CreateRGBSurfaceWithFormat(0, text_width,
+					display->h, 32, SDL_PIXELFORMAT_RGBA32);
+				if (!source) result = -1;
+				else {
+					int y;
+					for (y = 0; y < display->h; y++)
+						memcpy((Uint8 *)source->pixels + y * source->pitch,
+							rgba + y * stride, (size_t)text_width * 4u);
+					if (SDL_SetSurfaceBlendMode(source, SDL_BLENDMODE_BLEND) != 0)
+						result = -1;
+					else {
+						rendered = source;
+						if ((size_t)text_width * (size_t)display->h * 4u
+							<= 4u * 1024u * 1024u) {
+							SDL_FreeSurface(g_cached_ui_surface);
+							g_cached_ui_surface = source;
+							source = NULL;
+							g_cached_ui_width = text_width;
+							g_cached_ui_height = display->h;
+							g_cached_ui_count = count;
+							g_cached_ui_hash = hash;
+							rendered = g_cached_ui_surface;
+						}
+					}
+				}
+			}
+		}
+	}
+	if (result == 0 && rendered) {
+		/* Measure the visible glyph bounds from MuPDF's own RGBA output.
+		 * This follows the selected font and size without a second render. */
+		for (i = 0; i < g_pending_ui_text_count; i++) {
+			PendingUIText *pending = &g_pending_ui_text[i];
+			db_text_item *item = &pending->item;
+			SDL_Rect box;
+			int x, y, top = rendered->h, bottom = -1, rightmost = -1;
+			int line_top, line_bottom;
+
+			if (pending->surface != display
+				|| (pending->background_height <= 0
+					&& pending->highlight_height <= 0))
+				continue;
+
+			line_top = (item->y * 4 + 2) / 3;
+			line_bottom = line_top + (item->line_height * 4 + 2) / 3;
+			if (line_top < 0)
+				line_top = 0;
+			if (line_bottom > rendered->h)
+				line_bottom = rendered->h;
+
+			for (y = line_top; y < line_bottom; y++) {
+				for (x = item->x; x < item->x + item->max_width
+					&& x < rendered->w; x++) {
+					Uint32 pixel;
+					Uint8 rr, gg, bb, aa;
+
+					if (x < 0)
+						continue;
+					memcpy(&pixel, (Uint8 *)rendered->pixels
+						+ y * rendered->pitch
+						+ x * rendered->format->BytesPerPixel,
+						rendered->format->BytesPerPixel);
+					SDL_GetRGBA(pixel, rendered->format, &rr, &gg, &bb, &aa);
+					if (aa > 8) {
+						if (x > rightmost) rightmost = x;
+						if (y < top) top = y;
+						if (y > bottom) bottom = y;
+					}
+				}
+			}
+			if (rightmost < item->x)
+				continue;
+
+			if (pending->background_height > 0) {
+				box.x = item->x - pending->background_padding_left;
+				box.y = line_top + pending->background_y_offset;
+				box.w = rightmost - item->x + 1
+					+ pending->background_padding_left
+					+ pending->background_padding_right;
+				box.h = pending->background_height;
+				if (box.x < 0) {
+					box.w += box.x;
+					box.x = 0;
+				}
+				if (box.y < 0) {
+					box.h += box.y;
+					box.y = 0;
+				}
+				if (box.x + box.w > display->w)
+					box.w = display->w - box.x;
+				if (box.y + box.h > display->h)
+					box.h = display->h - box.y;
+				if (box.w > 0 && box.h > 0)
+					SDL_FillRect(display, &box, pending->background_color);
+			}
+
+			if (pending->highlight_height > 0 && bottom >= top) {
+				int ink_height = bottom - top + 1;
+
+				box.x = pending->highlight_x;
+				box.y = top - (pending->highlight_height - ink_height) / 2;
+				box.w = pending->highlight_width;
+				box.h = pending->highlight_height;
+				if (box.x < 0) {
+					box.w += box.x;
+					box.x = 0;
+				}
+				if (box.y < 0) {
+					box.h += box.y;
+					box.y = 0;
+				}
+				if (box.x + box.w > display->w)
+					box.w = display->w - box.x;
+				if (box.y + box.h > display->h)
+					box.h = display->h - box.y;
+				if (box.w > 0 && box.h > 0)
+					SDL_FillRect(display, &box, pending->highlight_color);
+			}
+		}
+		SDL_BlitSurface(rendered, NULL, display, NULL);
+	} else {
+		for (i = 0; i < g_pending_ui_text_count; i++) {
+			PendingUIText *pending = &g_pending_ui_text[i];
+			if (pending->surface == display) {
+				if (pending->background_height > 0) {
+					SDL_Rect box = {
+						pending->item.x - pending->background_padding_left,
+						(pending->item.y * 4 + 2) / 3
+							+ pending->background_y_offset,
+						pending->item.max_width + pending->background_padding_left
+							+ pending->background_padding_right,
+						pending->background_height
+					};
+					SDL_FillRect(display, &box, pending->background_color);
+				}
+				if (pending->highlight_height > 0) {
+					SDL_Rect box = {
+						pending->highlight_x, (pending->item.y * 4 + 2) / 3,
+						pending->highlight_width, pending->highlight_height
+					};
+					SDL_FillRect(display, &box, pending->highlight_color);
+				}
+				DrawUtf8Bitmap(display, pending->item.x, pending->item.y,
+					pending->item.max_width, pending->item.line_height,
+					pending->item.text, pending->item.r, pending->item.g, pending->item.b);
+			}
+		}
+	}
+	SDL_FreeSurface(source);
+	free(rgba);
+	free(items);
+	for (i = 0; i < g_pending_ui_text_count; i++) {
+		if (g_pending_ui_text[i].surface == display) {
+			free(g_pending_ui_text[i].owned_text);
+			continue;
+		}
+		if (out != i) g_pending_ui_text[out] = g_pending_ui_text[i];
+		out++;
+	}
+	g_pending_ui_text_count = out;
+}
+void DrawString(SDL_Surface *display, int x, int y, const char *str, Uint32 color)
+{
+	/* Fixed ASCII labels and error messages use the allocation-free bitmap path. */
+	DrawStringBitmap(display, x, y, str, color);
+}
+
+/* Queue Unicode labels for one batched MuPDF render per overlay surface. */
+static int DrawUtf8(SDL_Surface *display, int x, int y, int max_w, int line_h,
+	const char *utf8, Uint8 r, Uint8 g, Uint8 b)
+{
+	if (!utf8 || !*utf8 || max_w <= 0 || line_h < 8)
+		return 0;
+	QueueUIText(display, x, y, max_w, line_h, 21, utf8, r, g, b);
+	return line_h;
+}
 
 
 static void	FreeTOC( TOCNode *node )
@@ -486,8 +881,7 @@ static void	FreeTOC( TOCNode *node )
 	if (!node)
 		return;
 	
-	for (i = 0; i < node->n_children; i++)
-		FreeTOC( node->children[i] );
+	for (i = 0; i < node->n_children; i++)		FreeTOC( node->children[i] );
 	free( node->children );
 	free( node->title );
 	free( node );
@@ -536,7 +930,8 @@ static void	BuildTOC( ErmReader_RTD *rtd )
 			break;
 		node->title = strdup( items[i].title ? items[i].title : "" );
 		node->page = items[i].page;
-		node->open = items[i].is_open ? true : false;
+		/* Start with a compact tree; SyncTOCToPage() opens the active path. */
+		node->open = false;
 		
 		parent = (level > 0 && last[level - 1]) ? last[level - 1] : g_toc;
 		arr = realloc( parent->children, (parent->n_children + 1) * sizeof( *arr ) );
@@ -568,30 +963,37 @@ static void	EnsureTOC( ErmReader_RTD *rtd )
 	return;
 }
 
-static void	CollectVisible( TOCNode *node, int depth, TOCEntry **arr, int *count, int *cap )
+static int CollectVisible(TOCNode *node, int depth, TOCEntry **arr,
+	int *count, int *cap)
 {
-	int	i;
-	
-	for (i = 0; i < node->n_children; i++)
-	{
-		TOCNode	*c = node->children[i];
-		
-		if (*count >= *cap)
-		{
-			*cap = *cap ? *cap * 2 : 32;
-			*arr = realloc( *arr, *cap * sizeof( TOCEntry ) );
-			if (!*arr)
-				return;
+	int i;
+
+	for (i = 0; i < node->n_children; i++) {
+		TOCNode *child = node->children[i];
+
+		if (*count >= *cap) {
+			int new_cap;
+			TOCEntry *grown;
+
+			if (*cap > INT_MAX / 2)
+				return -1;
+			new_cap = *cap ? *cap * 2 : 32;
+			if ((size_t)new_cap > SIZE_MAX / sizeof(**arr))
+				return -1;
+			grown = realloc(*arr, (size_t)new_cap * sizeof(**arr));
+			if (!grown)
+				return -1;
+			*arr = grown;
+			*cap = new_cap;
 		}
-		
-		(*arr)[*count].node = c;
+
+		(*arr)[*count].node = child;
 		(*arr)[*count].depth = depth;
 		(*count)++;
-		if (c->open)
-			CollectVisible( c, depth + 1, arr, count, cap );
+		if (child->open && CollectVisible(child, depth + 1, arr, count, cap))
+			return -1;
 	}
-	
-	return;
+	return 0;
 }
 
 static void	RebuildTOCFlat( void )
@@ -602,8 +1004,11 @@ static void	RebuildTOCFlat( void )
 	free( g_toc_entries );
 	g_toc_entries = NULL;
 	g_toc_count = 0;
-	if (g_toc)
-		CollectVisible( g_toc, 0, &arr, &count, &cap );
+	if (g_toc && CollectVisible(g_toc, 0, &arr, &count, &cap)) {
+		free(arr);
+		arr = NULL;
+		count = 0;
+	}
 	g_toc_entries = arr;
 	g_toc_count = count;
 	if (g_toc_sel >= g_toc_count)
@@ -651,6 +1056,16 @@ static int	OpenTOCPath( TOCNode *node, TOCNode *target )
 	return 0;
 }
 
+static void CollapseTOCBranches(TOCNode *node)
+{
+	int i;
+	if (!node) return;
+	for (i = 0; i < node->n_children; i++) {
+		node->children[i]->open = false;
+		CollapseTOCBranches(node->children[i]);
+	}
+}
+
 static void	SyncTOCToPage( int page )
 {
 	TOCNode *best = NULL;
@@ -675,21 +1090,33 @@ static void	SyncTOCToPage( int page )
 	}
 }
 
-static void RenderTOCContent(SDL_Surface *display)
+static void AdjustPanelWidth(ErmReader_RTD *rtd, bool help, int direction, unsigned short *flags)
 {
-	SDL_Rect panel, hl;
-	Uint32 title_col, entry_col, sel_col, sel_bg;
+	int *width = help ? &rtd->help_panel_width : &rtd->toc_panel_width;
+	if (*width < 20 || *width > 100) *width = 60;
+	*width += direction * 10;
+	if (*width < 20) *width = 20;
+	if (*width > 100) *width = 100;
+	ErmReader_SaveSettings(rtd);
+	*flags |= FLAG_RENDER;
+}
+
+static void RenderTOCContent(SDL_Surface *display, int panel_width)
+{
+	SDL_Rect panel;
+	Uint32 sel_bg;
 	int panel_extent, content_w, content_h, origin_x, origin_y;
-	int x0, y0, line_h, max_lines, start, i, indent, text_w;
+	int x0, y0, line_h, visual_line_h, max_lines, start, i, indent, text_w;
 	Uint8 er, eg, eb;
 
 	if (!g_toc_active) return;
 
 	/* Draw the TOC along the logical left edge. The final presentation
 	 * transform rotates this overlay with the reader. */
-	panel_extent = display->w * 3 / 4;
-	if (panel_extent < 200)
-		panel_extent = display->w < 200 ? display->w : 200;
+	/* The cached MuPDF text surface is presented at 4/3 scale.
+	 * Keep the TOC panel narrower and account for that scale when
+	 * calculating how many rendered rows fit vertically. */
+	panel_extent = display->w * panel_width / 100;
 
 	origin_x = 0;
 	origin_y = 0;
@@ -700,69 +1127,79 @@ static void RenderTOCContent(SDL_Surface *display)
 	panel.y = origin_y;
 	panel.w = content_w;
 	panel.h = content_h;
-	SDL_FillRect(display, &panel, SDL_MapRGB(display->format, 0x14, 0x14, 0x14));
+	/* This is an ARGB overlay: make the panel explicitly opaque.
+	 * SDL_MapRGB does not document the alpha value we need here. */
+	SDL_FillRect(display, &panel,
+		SDL_MapRGBA(display->format, 0x30, 0x30, 0x30, 0xFF));
 
-	title_col = SDL_MapRGB(display->format, 0xE8, 0xE8, 0xE8);
-	entry_col = SDL_MapRGB(display->format, 0xB8, 0xB8, 0xB8);
-	sel_col = SDL_MapRGB(display->format, 0xFF, 0xFF, 0x00);
-	sel_bg = SDL_MapRGB(display->format, 0x2E, 0x2E, 0x5E);
+	sel_bg = SDL_MapRGBA(display->format, 0x2E, 0x2E, 0x5E, 0xFF);
 
 	x0 = origin_x + 8;
 	y0 = origin_y + 8;
-	DrawString(display, x0, y0, "Table of Contents", title_col);
-	y0 += 22;
-	line_h = 18;
-	max_lines = (origin_y + content_h - y0) / line_h;
+	DrawUtf8(display, x0, y0, content_w - 16, 27,
+		"Table of Contents", 0xE8, 0xE8, 0xE8);
+	y0 += 36;
+	line_h = 27;
+	visual_line_h = (line_h * 4 + 2) / 3;
+	if (visual_line_h < line_h) visual_line_h = line_h;
+	max_lines = (origin_y + content_h - y0) / visual_line_h;
 	if (max_lines <= 0) return;
 
 	if (g_toc_count <= 0)
 	{
-		DrawString(display, x0, y0, "No table of contents", entry_col);
+		DrawUtf8(display, x0, y0, content_w - 16, line_h,
+			"No table of contents", 0xB8, 0xB8, 0xB8);
 		return;
 	}
 
 	start = 0;
 	if (g_toc_count > max_lines)
 	{
-		start = g_toc_sel - max_lines + 1;
+		/* Keep the selected entry comfortably inside the viewport instead
+		 * of waiting until it reaches the very last visible row. */
+		start = g_toc_sel - (max_lines * 2 / 3);
 		if (start < 0) start = 0;
 		if (start + max_lines > g_toc_count) start = g_toc_count - max_lines;
 	}
-
 	for (i = start; i < g_toc_count && i < start + max_lines; i++)
 	{
 		TOCNode *n = g_toc_entries[i].node;
 		int y = y0 + (i - start) * line_h;
 
-		if (i == g_toc_sel)
-		{
-			hl.x = origin_x;
-			hl.y = y;
-			hl.w = content_w;
-			hl.h = line_h;
-			SDL_FillRect(display, &hl, sel_bg);
+		if (i == g_toc_sel) {
 			er = eg = 0xFF;
 			eb = 0x00;
+		} else {
+			er = eg = eb = 0xB8;
 		}
-		else er = eg = eb = 0xB8;
 
-		indent = x0 + g_toc_entries[i].depth * 14;
-		if (n->n_children > 0)
-			DrawString(display, indent, y, n->open ? "-" : "+",
-				i == g_toc_sel ? sel_col : entry_col);
-
-		text_w = origin_x + content_w - indent - 28;
+		indent = x0 + g_toc_entries[i].depth * 21;
+		text_w = origin_x + content_w - indent - 10;
 		if (text_w < 8) text_w = 8;
-		DrawUtf8(display, indent + 26, y, text_w, line_h,
-			n->title ? n->title : "", er, eg, eb);
+		{
+			/* Keep the tree marker and title in one MuPDF text run. Separate
+			 * block items with the same y coordinate were laid out as separate
+			 * rows by MuPDF's HTML flow engine on the device. Four spaces keep
+			 * the title at the same visual x position as the former marker. */
+			char row[1024];
+			snprintf(row, sizeof(row), "%s    %s",
+				n->n_children > 0 ? (n->open ? "-" : "+") : "",
+				n->title ? n->title : "");
+			if (i == g_toc_sel)
+				QueueUITextWithRowHighlight(display, indent + 2, y,
+					text_w, line_h, 21, row, er, eg, eb,
+					origin_x, content_w, visual_line_h, sel_bg);
+			else
+				DrawUtf8(display, indent + 2, y, text_w, line_h,
+					row, er, eg, eb);
+		}
 	}
 }
 
 static void RenderTOC(SDL_Surface *display, ErmReader_RTD *rtd)
 {
-	(void)rtd;
 	if (g_toc_active)
-		RenderTOCContent(display);
+		RenderTOCContent(display, rtd->toc_panel_width);
 }
 
 static int	FindParentIndex( TOCNode *target )
@@ -834,8 +1271,7 @@ static int ApplyHeldZoom(ErmReader_RTD *rtd, SDL_Surface *display, Uint8 button)
 	return 0;
 }
 
-static void StopHeldZoom(void)
-{
+static void StopHeldZoom(void){
 	g_zoom_button = -1;
 	g_zoom_repeated = false;
 	g_zoom_next = 0;
@@ -974,29 +1410,60 @@ static RState TOCInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags)
 			if (g_toc_count > 0 && TOCGoToPage(rtd, g_toc_entries[g_toc_sel].node, flags))
 			{ ListNavStop(); g_toc_active = false; return NORMAL; }
 			break;
+		case SDL_CONTROLLER_BUTTON_LEFTSHOULDER:
+			AdjustPanelWidth(rtd, false, -1, flags);
+			break;
+		case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER:
+			AdjustPanelWidth(rtd, false, 1, flags);
+			break;
 		default:
 			dir = TOCSelectDirection(button);
 			if (dir)
 			{
+				int old_sel = g_toc_sel;
 				TOCStepSel(dir);
-				TOCListNavStart(button, dir);
-				*flags |= FLAG_RENDER;
+				if (g_toc_sel != old_sel)
+				{
+					TOCListNavStart(button, dir);
+					*flags |= FLAG_RENDER;
+				}
+				else
+					ListNavStop();
 				break;
 			}
 			dir = TOCHierarchyDirection(button);
 			if (dir && g_toc_count > 0)
 			{
+				int changed = 0;
 				n = g_toc_entries[g_toc_sel].node;
 				if (dir > 0 && n->n_children > 0 && !n->open)
-				{ n->open = true; RebuildTOCFlat(); }
+				{
+					n->open = true;
+					RebuildTOCFlat();
+					changed = 1;
+				}
 				else if (dir < 0)
 				{
 					if (n->n_children > 0 && n->open)
-					{ n->open = false; RebuildTOCFlat(); }
+					{
+						n->open = false;
+						RebuildTOCFlat();
+						changed = 1;
+					}
 					else
-					{ int idx = FindParentIndex(n); if (idx >= 0) g_toc_sel = idx; }
+					{
+						int idx = FindParentIndex(n);
+						if (idx >= 0 && idx != g_toc_sel)
+						{
+							g_toc_sel = idx;
+							changed = 1;
+						}
+					}
 				}
-				*flags |= FLAG_RENDER;
+				/* A leaf or an already-open node has no hierarchy action.
+				 * Avoid needlessly re-running the cached text composition. */
+				if (changed)
+					*flags |= FLAG_RENDER;
 			}
 			break;
 	}
@@ -1221,7 +1688,6 @@ static int ZoomLogicalPDFPage(ErmReader_RTD *rtd, SDL_Surface *display, double f
 
 	return 1;
 }
-
 /* Logical-coordinate facing-page geometry. The stack preference is kept
  * unchanged across reader rotations: horizontal remains side-by-side and
  * vertical remains top-and-bottom from the user's viewing orientation. */
@@ -1605,11 +2071,9 @@ static int RenderLogicalPDFPage(ErmReader_RTD *rtd, SDL_Surface *display, int *f
 render_error:
 	{
 		SDL_Rect failed = { 0, 0, display->w, display->h };
-		SDL_FillRect(display, &failed, SDL_MapRGB(display->format, 0x28, 0x18, 0x18));
-		DrawString(display, 8, 8, "Page cannot be rendered",
+		SDL_FillRect(display, &failed, SDL_MapRGB(display->format, 0x28, 0x18, 0x18));		DrawString(display, 8, 8, "Page cannot be rendered",
 			SDL_MapRGB(display->format, 0xFF, 0x80, 0x80));
-		if (error) {
-			SDL_SetClipRect(display, &failed);
+		if (error) {			SDL_SetClipRect(display, &failed);
 			DrawString(display, 8, 30, error, SDL_MapRGB(display->format, 0xE0, 0xE0, 0xE0));
 			SDL_SetClipRect(display, NULL);
 			fprintf(stderr, "ermReader: PDF rendering failed on page %d: %s\n",
@@ -1620,39 +2084,36 @@ render_error:
 	return -1;
 }
 
-static void ShowActionMessage(const char *message)
-{
+static void ShowActionMessage(const char *message){
 	snprintf(g_action_message, sizeof(g_action_message), "%s", message);
 	g_action_message_until = SDL_GetTicks() + ACTION_OVERLAY_DURATION_MS;
 }
 
 static void RenderActionMessage(SDL_Surface *display)
 {
+	int text_chars = 0, old_box_w;
 	SDL_Rect box;
-	int text_w = (int)strlen(g_action_message) * 12;
-	Uint32 bg = SDL_MapRGB(display->format, 0x18, 0x18, 0x20);
-	Uint32 fg = SDL_MapRGB(display->format, 0xF0, 0xF0, 0xF0);
+	const unsigned char *p;
+	Uint32 bg = SDL_MapRGB(display->format, 0x30, 0x30, 0x30);
 
-	box.w = text_w + 24;
-	if (box.w > display->w - 16) box.w = display->w - 16;
-	if (box.w < 1) return;
-	box.h = 28;
-	box.x = (display->w - box.w) / 2;
-	box.y = display->h - box.h - 8;
-	SDL_FillRect(display, &box, bg);
-	SDL_SetClipRect(display, &box);
-	DrawString(display, box.x + 12, box.y + 7, g_action_message, fg);
-	SDL_SetClipRect(display, NULL);
+	for (p = (const unsigned char *)g_action_message; *p; p++)
+		if ((*p & 0xC0) != 0x80) text_chars++;
+	old_box_w = text_chars * 12 + 24;
+	box.x = (display->w - old_box_w) / 2;
+	if (box.x < 8) box.x = 8;
+	box.y = display->h - 28 - 8;
+	QueueUITextWithBackground(display, box.x + 12,
+		(box.y + 3) * 3 / 4, display->w - box.x - 20, 18, 15,
+		g_action_message, 0xF0, 0xF0, 0xF0, 12, 12, -3, 28, bg);
 }
 
 static void RenderLogicalPageIndicator(SDL_Surface *display, ErmReader_RTD *rtd,
 	ErmReader_Document *doc)
 {
 	char label[64];
-	int first = doc->page_cur, last = first, box_w;
+	int first = doc->page_cur, last = first, old_box_w;
 	SDL_Rect box;
-	Uint32 bg = SDL_MapRGB(display->format, 0x18, 0x18, 0x20);
-	Uint32 fg = SDL_MapRGB(display->format, 0xF0, 0xF0, 0xF0);
+	Uint32 bg = SDL_MapRGB(display->format, 0x30, 0x30, 0x30);
 	if (rtd->side_by_side && doc->page_count > 1) {
 		int lp, rp, lw, lh, rw, rh, vertical;
 		double scale;
@@ -1666,13 +2127,14 @@ static void RenderLogicalPageIndicator(SDL_Surface *display, ErmReader_RTD *rtd,
 		snprintf(label, sizeof(label), "%d-%d / %d", first + 1, last + 1, doc->page_count);
 	else
 		snprintf(label, sizeof(label), "%d / %d", first + 1, doc->page_count);
-	box_w = (int)strlen(label) * 12 + 16;
-	box.x = (display->w - box_w) / 2;
+	old_box_w = (int)strlen(label) * 12 + 16;
+	/* Preserve the previous left edge and padding; the right edge is
+	 * determined later from the actual MuPDF-rendered glyph pixels. */
+	box.x = (display->w - old_box_w) / 2;
 	box.y = 8;
-	box.w = box_w;
-	box.h = 24;
-	SDL_FillRect(display, &box, bg);
-	DrawString(display, box.x + 8, box.y + 5, label, fg);
+	QueueUITextWithBackground(display, box.x + 8,
+		(box.y + 2) * 3 / 4, display->w - box.x - 8, 18, 15,
+		label, 0xF0, 0xF0, 0xF0, 8, 8, -2, 24, bg);
 }
 
 /* Reflowable formats such as EPUB must be paginated for the current
@@ -1787,6 +2249,7 @@ static int	Render( ErmReader_RTD *rtd, int *failed_page )
 				rtd->c_background.r, rtd->c_background.g, rtd->c_background.b));
 	}
 
+
 	if (ErmReader_IsDocValid(rtd) && g_page_indicator_pending)
 	{
 		g_page_indicator_until = SDL_GetTicks() + PAGE_INDICATOR_DURATION_MS;
@@ -1798,7 +2261,7 @@ static int	Render( ErmReader_RTD *rtd, int *failed_page )
 			SDL_MapRGBA(g_overlay_fb->format, 0, 0, 0, 0));
 		if (ErmReader_IsDocValid(rtd))
 			RenderTOC(g_overlay_fb, rtd);
-		RenderHelp(g_overlay_fb);
+		RenderHelp(g_overlay_fb, rtd);
 		if (ErmReader_IsDocValid(rtd) && g_state == NORMAL
 			&& g_page_indicator_until
 			&& !SDL_TICKS_PASSED(SDL_GetTicks(), g_page_indicator_until))
@@ -1806,6 +2269,7 @@ static int	Render( ErmReader_RTD *rtd, int *failed_page )
 		if (g_state == NORMAL && g_action_message[0] && g_action_message_until
 			&& !SDL_TICKS_PASSED(SDL_GetTicks(), g_action_message_until))
 			RenderActionMessage(g_overlay_fb);
+		FlushUIText(g_overlay_fb, ErmReader_IsDocValid(rtd) ? rtd->doc->doc : NULL);
 	}
 	Present();
 	return *failed_page >= 0 ? -1 : 0;
@@ -1922,14 +2386,23 @@ static void SkipPages(ErmReader_Document *doc, ErmReader_RTD *rtd, int delta,
 	*flags |= FLAG_RENDER;
 }
 
-static void	HelpStepScroll( int dir, int max_scroll )
+static void HelpStepSelection(int dir, int height)
 {
-	if (max_scroll < 0)
-		max_scroll = 0;
-	if (dir > 0 && g_help_scroll < max_scroll)
-		g_help_scroll++;
-	else if (dir < 0 && g_help_scroll > 0)
-		g_help_scroll--;
+	int count = HelpVisibleLineCount();
+	int visible = (height - 88) / 36;
+	int max_scroll;
+	if (visible < 1) visible = 1;
+	if (dir > 0 && g_help_selected < count - 1)
+		g_help_selected++;
+	else if (dir < 0 && g_help_selected > 0)
+		g_help_selected--;
+	max_scroll = count > visible ? count - visible : 0;
+	if (g_help_selected < g_help_scroll)
+		g_help_scroll = g_help_selected;
+	else if (g_help_selected >= g_help_scroll + visible)
+		g_help_scroll = g_help_selected - visible + 1;
+	if (g_help_scroll > max_scroll)
+		g_help_scroll = max_scroll;
 }
 
 /* Input has already been rotated into logical overlay coordinates. */
@@ -1950,14 +2423,10 @@ static void HelpListNavStart(Uint8 button, int dir)
 
 static int HelpMaxScrollForHeight(int height)
 {
-	int line_h = 16, y0 = 48, visible = (height - y0 - 8) / line_h;
+	int visible = (height - 88) / 36;
+	int count = HelpVisibleLineCount();
 	if (visible < 1) visible = 1;
-	return HELP_LINE_COUNT > visible ? HELP_LINE_COUNT - visible : 0;
-}
-
-static int HelpMaxScroll(SDL_Surface *display)
-{
-	return HelpMaxScrollForHeight(display->h);
+	return count > visible ? count - visible : 0;
 }
 
 static RState	OpenHelpPanel( unsigned short *flags )
@@ -1974,88 +2443,127 @@ static RState	OpenHelpPanel( unsigned short *flags )
 	g_toc_active = false;
 	ListNavStop();
 	g_help_active = true;
+	for (int i = 0; i < HELP_SECTION_COUNT; i++)
+		g_help_section_open[i] = false;
 	g_help_scroll = 0;
+	g_help_selected = 0;
 	*flags |= FLAG_RENDER;
 	return HELP;
 }
 
-static void RenderHelpContent(SDL_Surface *display)
+static void RenderHelpContent(SDL_Surface *display, ErmReader_RTD *rtd)
 {
-	SDL_Rect	panel;
-	int		x0, y0, line_h, visible, i, max_scroll;
-	Uint32		title_col, text_col, dim_col;
-	
+	SDL_Rect panel;
+	int x0, y0 = 80, line_h = 27, visual_line_h = 36;
+	int visible, i, max_scroll, panel_extent, count;
 	if (!g_help_active)
 		return;
-	
-	panel.x = 0;
-	panel.y = 0;
-	panel.w = display->w;
-	panel.h = display->h;
-	SDL_FillRect( display, &panel, SDL_MapRGB( display->format, 0x10, 0x10, 0x18 ) );
-	
-	title_col = SDL_MapRGB( display->format, 0xFF, 0xFF, 0xCC );
-	text_col = SDL_MapRGB( display->format, 0xD0, 0xD0, 0xD0 );
-	dim_col = SDL_MapRGB( display->format, 0x80, 0x80, 0x90 );
-	
-	x0 = 10;
-	y0 = 8;
-	DrawString( display, x0, y0, "Controls  (B / Select: close)", title_col );
-	y0 = 28;
-	DrawString( display, x0, y0, "D-pad scroll", dim_col );
-	y0 = 48;
-	line_h = 16;
-	visible = (display->h - y0 - 8) / line_h;
-	if (visible < 1)
-		return;
-	
-	max_scroll = HelpMaxScroll( display );
-	if (g_help_scroll > max_scroll)
-		g_help_scroll = max_scroll;
-	
-	for (i = 0; i < visible && g_help_scroll + i < HELP_LINE_COUNT; i++)
+
+	panel_extent = display->w * rtd->help_panel_width / 100;
+	panel.x = display->w - panel_extent; panel.y = 0;
+	panel.w = panel_extent; panel.h = display->h;
+	x0 = panel.x + 4;
+	SDL_FillRect(display, &panel,
+		SDL_MapRGBA(display->format, 0x30, 0x30, 0x30, 0xFF));
+
+	DrawUtf8(display, x0, 8, panel_extent - 8, line_h,
+		"Controls  (B / Start: close)", 0xFF, 0xFF, 0xCC);
+	DrawUtf8(display, x0, 44, panel_extent - 8, line_h,
+		"Up/Down: select   Left/Right: fold   L1: widen   R1: narrow", 0x80, 0x80, 0x90);
+	visible = (display->h - y0 - 8) / visual_line_h;
+	if (visible < 1) visible = 1;
+	count = HelpVisibleLineCount();
+	max_scroll = count > visible ? count - visible : 0;
+	if (g_help_scroll > max_scroll) g_help_scroll = max_scroll;
+	if (g_help_selected >= count) g_help_selected = count ? count - 1 : 0;
+	if (g_help_selected < g_help_scroll) g_help_scroll = g_help_selected;
+	if (g_help_selected >= g_help_scroll + visible)
+		g_help_scroll = g_help_selected - visible + 1;
+
+	for (i = 0; i < visible && g_help_scroll + i < count; i++)
 	{
-		const char	*line = g_help_lines[g_help_scroll + i];
-		int		y = y0 + i * line_h;
-		
-		if (!line[0])
-			continue;
-		if (line[0] != ' ' && strchr( line, ' ' ) == NULL)
-			DrawString( display, x0, y, line, title_col );
-		else if (strncmp( line, "In ", 3 ) == 0
-			|| !strncmp( line, "Game controller controls", 24 )
-			|| !strncmp( line, "Reader shortcuts", 16 )
-			|| !strcmp( line, "Optional / unbound (NULL)" )
-			|| !strcmp( line, "About ermReader" ))
-			DrawString( display, x0, y, line, title_col );
+		int source_line = HelpLineAtVisibleIndex(g_help_scroll + i);
+		int y = y0 + i * line_h;
+		int section;
+		const char *line;
+		char display_line[256];
+		Uint8 r = 0xD0, g = 0xD0, b = 0xD0;
+		if (source_line < 0) continue;
+		line = g_help_lines[source_line];
+		section = HelpSectionForLine(source_line);
+		if (section >= 0)
+		{
+			snprintf(display_line, sizeof(display_line), "%s %s",
+				g_help_section_open[section] ? "-" : "+", line);
+			r = 0xFF; g = 0xFF; b = 0xCC;
+		}
 		else
-			DrawString( display, x0, y, line, text_col );
+			snprintf(display_line, sizeof(display_line), "%s", line);
+
+		if (g_help_scroll + i == g_help_selected) {
+			r = 0xFF;
+			g = 0xFF;
+			b = 0x00;
+			QueueUITextWithRowHighlight(display, x0, y, panel_extent - 8,
+				line_h, 21, display_line, r, g, b, panel.x, panel_extent,
+				visual_line_h,
+				SDL_MapRGBA(display->format, 0x2E, 0x2E, 0x5E, 0xFF));
+		} else {
+			DrawUtf8(display, x0, y, panel_extent - 8, line_h,
+				display_line, r, g, b);
+		}
 	}
-	
 	if (max_scroll > 0 && g_help_scroll < max_scroll)
-		DrawString( display, display->w - 50, display->h - 18, "more", dim_col );
+		DrawUtf8(display, panel.x + panel_extent - 88, display->h - 36, 80,
+			line_h, "more", 0x80, 0x80, 0x90);
 }
 
-static RState HelpInput(Uint8 button, unsigned short *flags)
+static RState HelpInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags)
 {
-	SDL_Surface *display = DrawSurface();
-	int max_scroll = HelpMaxScrollForHeight(display->h);
 	int dir;
-
+	int source_line = HelpLineAtVisibleIndex(g_help_selected);
+	int section = source_line >= 0 ? HelpSectionForLine(source_line) : -1;
 	switch (button)
 	{
 		case SDL_CONTROLLER_BUTTON_B:
+		case SDL_CONTROLLER_BUTTON_START:
 			ListNavStop();
 			g_help_active = false;
 			*flags |= FLAG_RENDER;
 			return NORMAL;
+		case SDL_CONTROLLER_BUTTON_LEFTSHOULDER:
+			AdjustPanelWidth(rtd, true, 1, flags);
+			break;
+		case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER:
+			AdjustPanelWidth(rtd, true, -1, flags);
+			break;
 		default:
 			dir = HelpScrollDirection(button);
 			if (dir)
 			{
-				HelpStepScroll(dir, max_scroll);
+				HelpStepSelection(dir, DrawSurface()->h);
 				HelpListNavStart(button, dir);
 				*flags |= FLAG_RENDER;
+			}
+			else if (section >= 0
+				&& (button == SDL_CONTROLLER_BUTTON_DPAD_LEFT
+					|| button == SDL_CONTROLLER_BUTTON_DPAD_RIGHT))
+			{
+				bool open = button == SDL_CONTROLLER_BUTTON_DPAD_RIGHT;
+				if (g_help_section_open[section] != open)
+				{
+					g_help_section_open[section] = open;
+					if (!open)
+					{
+						int i;
+						for (i = 0; i < g_help_selected; i++)
+							if (HelpSectionForLine(HelpLineAtVisibleIndex(i)) == section)
+								g_help_selected = i;
+					}
+					if (g_help_scroll > HelpMaxScrollForHeight(DrawSurface()->h))
+						g_help_scroll = HelpMaxScrollForHeight(DrawSurface()->h);
+					*flags |= FLAG_RENDER;
+				}
 			}
 			break;
 	}
@@ -2067,7 +2575,7 @@ static RState	OpenTOCPanel( ErmReader_RTD *rtd, unsigned short *flags )
 	ListNavStop();
 	/* Opening an overlay must cancel any pending held-zoom repeat. */
 	StopHeldZoom();
-	/* Start toggles the TOC. */
+	/* Select tap toggles the TOC. */
 	if (g_toc_active)
 	{
 		g_toc_active = false;
@@ -2080,6 +2588,7 @@ static RState	OpenTOCPanel( ErmReader_RTD *rtd, unsigned short *flags )
 	
 	g_help_active = false;
 	EnsureTOC( rtd );
+	CollapseTOCBranches(g_toc);
 	SyncTOCToPage( rtd->doc->page_cur );
 	g_toc_active = true;
 	*flags |= FLAG_RENDER;
@@ -2275,7 +2784,6 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 
 		g_display_rotation = rtd->display_rotation & 3;
 		g_reader_rotation = ErmReader_IsDocValid(rtd) ? (rtd->doc->rotation & 3) : 0;
-		fprintf(stderr, "ermReader: logical rendering pipeline active\n");
 		if (rtd->flags & ERMREADER_FULLSCREEN)
 			wflags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
 		if (SDL_GetDesktopDisplayMode( 0, &dm ) == 0)
@@ -2290,7 +2798,7 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 		}
 		
 		SDL_SetHint( SDL_HINT_RENDER_SCALE_QUALITY, "0" );
-		g_window = SDL_CreateWindow( "ermReader - the PDF reader", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, ww, wh, wflags );
+		g_window = SDL_CreateWindow( "ermReader - the document reader", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, ww, wh, wflags );
 		g_renderer = g_window ? SDL_CreateRenderer( g_window, -1, 0 ) : NULL;
 		if (g_renderer)
 		{
@@ -2368,13 +2876,10 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 			}
 			else if (g_state == TOC)
 				TOCStepSel(g_list_nav_dir);
-			else if (g_state == HELP)
-				HelpStepScroll(g_list_nav_dir, HelpMaxScrollForHeight(display->h));
+			else if (g_state == HELP)				HelpStepSelection(g_list_nav_dir, display->h);
 			g_list_nav_next = SDL_GetTicks() + LIST_NAV_RATE_MS;
 			flags |= FLAG_RENDER;
-		}
-		if (g_page_indicator_until && SDL_TICKS_PASSED(SDL_GetTicks(), g_page_indicator_until))
-		{
+		}		if (g_page_indicator_until && SDL_TICKS_PASSED(SDL_GetTicks(), g_page_indicator_until))		{
 			g_page_indicator_until = 0;
 			if (g_state == NORMAL) flags |= FLAG_RENDER;
 		}
@@ -2485,9 +2990,11 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 						if (g_select_button_held)
 							g_select_chord_used = true;
 						else if (g_state == NORMAL)
-							g_state = OpenTOCPanel( rtd, &flags );
+							g_state = OpenHelpPanel( &flags );
 						else if (g_state == TOC)
 							g_state = TOCInput( rtd, button, &flags );
+						else if (g_state == HELP)
+							g_state = HelpInput( rtd, button, &flags );
 						break;
 					}
 					if (button == SDL_CONTROLLER_BUTTON_GUIDE)
@@ -2515,10 +3022,10 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 							g_select_chord_used = true;
 							if (g_state == NORMAL) SelectChord( rtd, button, &flags );
 							else if (g_state == TOC) g_state = TOCInput( rtd, button, &flags );
-							else if (g_state == HELP) g_state = HelpInput( button, &flags );
+							else if (g_state == HELP) g_state = HelpInput( rtd, button, &flags );
 						}
 						else if (g_state == TOC) g_state = TOCInput( rtd, button, &flags );
-						else if (g_state == HELP) g_state = HelpInput( button, &flags );
+						else if (g_state == HELP) g_state = HelpInput( rtd, button, &flags );
 						break;
 					}
 					if ((button == SDL_CONTROLLER_BUTTON_X || button == SDL_CONTROLLER_BUTTON_Y)
@@ -2529,7 +3036,7 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 						g_zoom_next = SDL_GetTicks() + ZOOM_REPEAT_DELAY_MS;
 					}
 					else if (g_state == TOC) g_state = TOCInput( rtd, button, &flags );
-					else if (g_state == HELP) g_state = HelpInput( button, &flags );
+					else if (g_state == HELP) g_state = HelpInput( rtd, button, &flags );
 					else if (g_state == NORMAL)
 					{
 						g_state = NormalInput( rtd, button, &flags, 1 );
@@ -2545,8 +3052,7 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 						g_select_button_held = false;
 						if (!g_select_chord_used)
 						{
-							if (g_state == HELP) { ListNavStop(); g_help_active = false; g_state = NORMAL; flags |= FLAG_RENDER; }
-							else g_state = OpenHelpPanel( &flags );
+							g_state = OpenTOCPanel( rtd, &flags );
 						}
 						g_select_chord_used = false;
 					}
@@ -2624,6 +3130,8 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 		SDL_DestroyRenderer( g_renderer );
 	if (g_window)
 		SDL_DestroyWindow( g_window );
+	SDL_FreeSurface(g_cached_ui_surface);
+	g_cached_ui_surface = NULL;
 	SDL_Quit();
 	
 	

@@ -3,13 +3,13 @@
  * This backend is part of the combined ermReader application; see LICENSE.
  * ermReader backend/interface additions: Copyright (C) 2026 ermReader contributors.
  */
-/* document_backend.c - see document_backend.h. Tested against the MuPDF 1.2x API; not yet compiled
- * on the target: if a signature differs in your version, the compiler will point at it. */
+/* document_backend.c - see document_backend.h. */
 #define _XOPEN_SOURCE 700
 #include <math.h>
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
+#include <stdarg.h>
 #include <strings.h>
 #include <errno.h>
 #include <sys/stat.h>
@@ -18,15 +18,6 @@
 #include "document_backend.h"
 #include "font_catalog.h"
 #include "ermreader.h"
-
-/* fz_search_page() gained a hit_mark argument around 1.23. Override with -DDB_SEARCH_HAS_MARK=0/1 */
-#ifndef DB_SEARCH_HAS_MARK
-# if defined(FZ_VERSION_MAJOR) && (FZ_VERSION_MAJOR > 1 || FZ_VERSION_MINOR >= 23)
-#  define DB_SEARCH_HAS_MARK 1
-# else
-#  define DB_SEARCH_HAS_MARK 0
-# endif
-#endif
 
 struct db_doc {
 	fz_context	*ctx;
@@ -244,23 +235,54 @@ static void load_user_css(fz_context *ctx)
 		}
         else
         {
-            size_t fi, cap=1024, used=0;
-            int found=0;
-            font_css=malloc(cap);
-            if(font_css) font_css[0]=0;
-            for(fi=0;font_css && fi<ermreader_font_catalog_count();fi++) {
-                const char *family=ermreader_font_catalog_family(fi); char *face_uri; char rule[8192]; int nr;
-                if(strcasecmp(family,g_reading_font)) continue;
-                found=1;
-                face_uri=font_file_uri(ermreader_font_catalog_path(fi)); if(!face_uri) continue;
-                nr=snprintf(rule,sizeof(rule),"@font-face { font-family: \"%s\"; src: url(\"%s\"); font-weight: %d; font-style: %s; }\n",
-                    family,face_uri,ermreader_font_catalog_weight(fi),ermreader_font_catalog_italic(fi)?"italic":"normal");
+            size_t fi, cap = 1024, used = 0;
+            int found = 0;
+            font_css = malloc(cap);
+            if (font_css) font_css[0] = 0;
+            for (fi = 0; font_css && fi < ermreader_font_catalog_count(); fi++) {
+                char *face_uri;
+                char rule[8192];
+                int nr;
+                if (strcasecmp(ermreader_font_catalog_family(fi), g_reading_font))
+                    continue;
+                face_uri = font_file_uri(ermreader_font_catalog_path(fi));
+                if (!face_uri)
+                    continue;
+                /* Use an internal CSS family alias: font metadata must never be
+                 * interpolated as CSS syntax. Multiple faces retain their styles. */
+                nr = snprintf(rule, sizeof(rule),
+                    "@font-face { font-family: \"ermReaderSelected\"; src: url(\"%s\"); font-weight: %d; font-style: %s; }\n",
+                    face_uri, ermreader_font_catalog_weight(fi),
+                    ermreader_font_catalog_italic(fi) ? "italic" : "normal");
                 free(face_uri);
-                if(nr<=0 || (size_t)nr>=sizeof(rule)) continue;
-                if(used+(size_t)nr+96>cap) { size_t next=cap*2+(size_t)nr+96; char *grown=realloc(font_css,next); if(!grown){free(font_css);font_css=NULL;break;} font_css=grown;cap=next; }
-                memcpy(font_css+used,rule,(size_t)nr); used+=(size_t)nr; font_css[used]=0;
+                if (nr <= 0 || (size_t)nr >= sizeof(rule))
+                    continue;
+                if (used + (size_t)nr + 96 > cap) {
+                    size_t next = cap * 2 + (size_t)nr + 96;
+                    char *grown = realloc(font_css, next);
+                    if (!grown) { free(font_css); font_css = NULL; break; }
+                    font_css = grown;
+                    cap = next;
+                }
+                memcpy(font_css + used, rule, (size_t)nr);
+                used += (size_t)nr;
+                font_css[used] = 0;
+                found = 1;
             }
-            if (font_css && !found) {
+            if (font_css && found) {
+                const char *selection = "* { font-family: \"ermReaderSelected\" !important; }\n";
+                size_t length = strlen(selection);
+                if (used + length + 1 > cap) {
+                    char *grown = realloc(font_css, used + length + 1);
+                    if (grown) { font_css = grown; cap = used + length + 1; }
+                    else { free(font_css); font_css = NULL; }
+                }
+                if (font_css) {
+                    memcpy(font_css + used, selection, length + 1);
+                    used += length;
+                }
+            } else if (font_css) {
+                /* A direct file path is not present in the catalogue. */
                 uri = font_file_uri(g_reading_font);
                 if (uri) {
                     char rule[8192];
@@ -273,12 +295,12 @@ static void load_user_css(fz_context *ctx)
                             if (grown) { font_css = grown; cap = used + (size_t)nr + 1; }
                             else { free(font_css); font_css = NULL; }
                         }
-                        if (font_css) { memcpy(font_css + used, rule, (size_t)nr + 1); used += (size_t)nr; }
+                        if (font_css) {
+                            memcpy(font_css + used, rule, (size_t)nr + 1);
+                            used += (size_t)nr;
+                        }
                     }
                 }
-            } else if (font_css) {
-                int nr = snprintf(font_css + used, cap - used, "* { font-family: \"%s\" !important; }\n", g_reading_font);
-                if (nr < 0 || (size_t)nr >= cap - used) { free(font_css); font_css = NULL; }
             }
         }
 		if (!font_css)
@@ -316,11 +338,6 @@ static void load_user_css(fz_context *ctx)
 	free(font_css);
 	free(combined);
 	free(uri);
-}
-
-const char *db_backend_name(void)
-{
-	return "mupdf";
 }
 
 void db_configure(size_t store_bytes, int aa_bits)
@@ -365,6 +382,14 @@ static void ctx_release(void)
 	}
 }
 
+static int uri_hex_digit(unsigned char c)
+{
+	if (c >= '0' && c <= '9') return c - '0';
+	if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+	if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+	return -1;
+}
+
 static char *uri_to_path(const char *u)
 {
 	size_t n = strlen(u), i, o = 0;
@@ -375,22 +400,22 @@ static char *uri_to_path(const char *u)
 		u += 7;
 	else if (!strncmp(u, "file:", 5))
 		u += 5;
-	else
-	{
+	else {
 		memcpy(r, u, n + 1);
 		return r;
 	}
 	n = strlen(u);
-	for (i = 0; i < n; i++)
-	{
-		if (u[i] == '%' && i + 2 < n)
-		{
-			char h[3] = { u[i+1], u[i+2], 0 };
-			char *e;
-			long v = strtol(h, &e, 16);
-			if (!*e)
-			{
-				r[o++] = (char)v;
+	for (i = 0; i < n; i++) {
+		if (u[i] == '%' && i + 2 < n) {
+			int hi = uri_hex_digit((unsigned char)u[i + 1]);
+			int lo = uri_hex_digit((unsigned char)u[i + 2]);
+			if (hi >= 0 && lo >= 0) {
+				int value = (hi << 4) | lo;
+				if (value == 0) {
+					free(r);
+					return NULL;
+				}
+				r[o++] = (char)value;
 				i += 2;
 				continue;
 			}
@@ -939,46 +964,316 @@ int db_export_image(db_doc *d, int page, int max_w, int max_h, const char *path)
 	return DB_EXPORT_OK;
 }
 
-int db_search(db_doc *d, int pageno, const char *needle, db_rect *out, int max)
+
+/* ---- Unicode UI text rendering ----
+ * Use the same MuPDF HTML/CSS text pipeline as EPUB/TXT reflow. This keeps
+ * font selection, glyph fallback, HarfBuzz shaping and bidi handling in one
+ * place instead of maintaining a second, ASCII-only UI font path. */
+typedef struct {
+	char *data;
+	size_t length, capacity;
+} ui_html_builder;
+
+static int ui_html_appendf(ui_html_builder *b, const char *format, ...)
+{
+	va_list ap, copy;
+	int needed;
+	size_t required;
+	char *grown;
+
+	va_start(ap, format);
+	va_copy(copy, ap);
+	needed = vsnprintf(NULL, 0, format, copy);
+	va_end(copy);
+	if (needed < 0) {
+		va_end(ap);
+		return -1;
+	}
+	required = b->length + (size_t)needed + 1;
+	if (required > b->capacity) {
+		size_t capacity = b->capacity ? b->capacity : 1024;
+		while (capacity < required) {
+			if (capacity > 4u * 1024u * 1024u / 2u) {
+				capacity = 4u * 1024u * 1024u;
+				break;
+			}
+			capacity *= 2;
+		}
+		if (capacity < required) {
+			va_end(ap);
+			return -1;
+		}
+		grown = realloc(b->data, capacity);
+		if (!grown) {
+			va_end(ap);
+			return -1;
+		}
+		b->data = grown;
+		b->capacity = capacity;
+	}
+	vsnprintf(b->data + b->length, b->capacity - b->length, format, ap);
+	va_end(ap);
+	b->length += (size_t)needed;
+	return 0;
+}
+
+static const unsigned char *ui_utf8_next(const unsigned char *p, int *rune)
+{
+	unsigned char c = p[0];
+	if (c < 0x80) {
+		*rune = c;
+		return p + 1;
+	}
+	if (c >= 0xC2 && c <= 0xDF && (p[1] & 0xC0) == 0x80) {
+		*rune = ((c & 0x1F) << 6) | (p[1] & 0x3F);
+		return p + 2;
+	}
+	if (c >= 0xE0 && c <= 0xEF
+		&& (p[1] & 0xC0) == 0x80 && (p[2] & 0xC0) == 0x80
+		&& !(c == 0xE0 && p[1] < 0xA0)
+		&& !(c == 0xED && p[1] >= 0xA0)) {
+		*rune = ((c & 0x0F) << 12) | ((p[1] & 0x3F) << 6) | (p[2] & 0x3F);
+		return p + 3;
+	}
+	if (c >= 0xF0 && c <= 0xF4
+		&& (p[1] & 0xC0) == 0x80 && (p[2] & 0xC0) == 0x80
+		&& (p[3] & 0xC0) == 0x80
+		&& !(c == 0xF0 && p[1] < 0x90)
+		&& !(c == 0xF4 && p[1] >= 0x90)) {
+		*rune = ((c & 7) << 18) | ((p[1] & 0x3F) << 12)
+			| ((p[2] & 0x3F) << 6) | (p[3] & 0x3F);
+		return p + 4;
+	}
+	*rune = 0xFFFD;
+	return p + 1;
+}
+
+static int ui_estimate_glyph_width(int rune, int font_size)
+{
+	if (rune == 0x200C || rune == 0x200D
+		|| (rune >= 0x0300 && rune <= 0x036F)
+		|| (rune >= 0x1AB0 && rune <= 0x1AFF)
+		|| (rune >= 0x1DC0 && rune <= 0x1DFF)
+		|| (rune >= 0x20D0 && rune <= 0x20FF)
+		|| (rune >= 0xFE00 && rune <= 0xFE0F)
+		|| (rune >= 0xFE20 && rune <= 0xFE2F))
+		return 0;
+	if ((rune >= 0x1100 && rune <= 0x11FF)
+		|| (rune >= 0x2E80 && rune <= 0xA4CF)
+		|| (rune >= 0xAC00 && rune <= 0xD7AF)
+		|| (rune >= 0xF900 && rune <= 0xFAFF)
+		|| (rune >= 0xFE10 && rune <= 0xFE6F)
+		|| (rune >= 0xFF00 && rune <= 0xFF60)
+		|| (rune >= 0x1F300 && rune <= 0x1FAFF))
+		return font_size;
+	if (rune == ' ' || rune == '\t' || rune == 0x00A0)
+		return (font_size + 2) / 3;
+	if (rune < 128 && strchr("ilI.,'!:;|", rune))
+		return (font_size + 2) / 3;
+	if (rune < 128 && strchr("MW@#", rune))
+		return (font_size * 4 + 4) / 5;
+	return (font_size * 3 + 2) / 5;
+}
+
+static int ui_html_append_escaped(ui_html_builder *b, const char *text,
+	int max_width, int font_size)
+{
+	const unsigned char *start = (const unsigned char *)text;
+	const unsigned char *p = start, *end;
+	int used = 0, rune, truncated = 0;
+
+	while (*p) {
+		const unsigned char *next = ui_utf8_next(p, &rune);
+		int advance = ui_estimate_glyph_width(rune, font_size);
+		if (used + advance > max_width) {
+			truncated = 1;
+			break;
+		}
+		used += advance;
+		p = next;
+	}
+	end = p;
+
+	p = start;
+	while (p < end) {
+		const char *replacement = NULL;
+		switch (*p) {
+		case ' ': replacement = "&#160;"; break;
+		case '&': replacement = "&amp;"; break;
+		case '<': replacement = "&lt;"; break;
+		case '>': replacement = "&gt;"; break;
+		case '"': replacement = "&quot;"; break;
+		case '\'': replacement = "&#39;"; break;
+		case '\r':
+		case '\n':
+		case '\t':
+			if (p > start && ui_html_appendf(b, "%.*s", (int)(p - start), start))
+				return -1;
+			if (ui_html_appendf(b, " "))
+				return -1;
+			p++;
+			start = p;
+			continue;
+		default:
+			break;
+		}
+		if (replacement) {
+			if (p > start && ui_html_appendf(b, "%.*s", (int)(p - start), start))
+				return -1;
+			if (ui_html_appendf(b, "%s", replacement))
+				return -1;
+			p++;
+			start = p;
+		} else {
+			p++;
+		}
+	}
+	if (p > start && ui_html_appendf(b, "%.*s", (int)(p - start), start))
+		return -1;
+	if (truncated && used + (font_size * 2 + 2) / 3 <= max_width)
+		return ui_html_appendf(b, "…");
+	return 0;
+}
+
+int db_render_ui_text(db_doc *d, int width, int height,
+	const db_text_item *items, int count, unsigned char **rgba, int *stride)
 {
 	fz_context *ctx;
+	fz_buffer *buffer = NULL;
+	fz_document *html_doc = NULL;
 	fz_page *page = NULL;
-	fz_quad *q;
-	fz_rect b = { 0, 0, 0, 0 };
-	int n = 0, i;
+	fz_pixmap *pix = NULL;
+	fz_device *dev = NULL;
+	ui_html_builder html = { 0 };
+	unsigned char *out = NULL, *samples;
+	int sample_stride, components, i, y, ok = 1;
 
-	if (!d || !needle || !*needle || max <= 0 || pageno < 0 || pageno >= d->page_count)
+	if (rgba) *rgba = NULL;
+	if (stride) *stride = 0;
+	if (!d || !rgba || !stride || width <= 0 || height <= 0
+		|| count < 0 || (count > 0 && !items))
+		return -1;
+	if (!count)
 		return 0;
+
 	ctx = d->ctx;
-	q = malloc(sizeof(*q) * (size_t)max);
-	if (!q)
-		return 0;
+	if (ui_html_appendf(&html,
+		"<!doctype html><html><head><meta charset=\"utf-8\"><style>"
+		"@page{margin:0;}html,body{margin:0;padding:0;width:100%%;height:100%%;"
+		"background-color:transparent;}body{display:block;}"
+		"</style></head><body style=\"width:%dpx;height:%dpx;\">",
+		width, height))
+		goto memory_error;
+
+	{
+		int cursor_y = 0;
+		for (i = 0; i < count; i++) {
+			const db_text_item *item = &items[i];
+			/* The HTML page is laid out at 0.75 points per output pixel,
+			 * then rendered at 4/3. Scale horizontal positions and widths into
+			 * that CSS coordinate space just as the page dimensions are scaled. */
+			int x = (item->x * 3 + 2) / 4;
+			int y = item->y;
+			int max_width = (item->max_width * 3 + 2) / 4;
+			int line_height = item->line_height > 0 ? item->line_height : 16;
+			int font_size = item->font_size > 0 ? item->font_size : 14;
+			int margin_top;
+
+			if (!item->text || !*item->text || max_width <= 0)
+				continue;
+			if (item->x >= width || y >= height)
+				continue;
+			if (max_width > width - x)
+				max_width = width - x;
+			if (max_width <= 0)
+				continue;
+			/* MuPDF's CSS subset supports block flow and margins, not absolute
+			 * positioning. Negative top margins preserve overlapping UI rows. */
+			margin_top = y - cursor_y;
+			if (ui_html_appendf(&html,
+				"<div style=\"display:block;margin-top:%dpx;margin-left:%dpx;"
+				"margin-right:0;margin-bottom:0;padding:0;width:%dpx;height:%dpx;"
+				"white-space:nowrap;font-family:inherit;font-size:%dpx;"
+				"line-height:%dpx;color:#%02X%02X%02X;\">",
+				margin_top, x, max_width, line_height, font_size,
+				line_height, item->r, item->g, item->b)
+				|| ui_html_append_escaped(&html, item->text, max_width, font_size)
+				|| ui_html_appendf(&html, "</div>"))
+				goto memory_error;
+			if (y + line_height > cursor_y)
+				cursor_y = y + line_height;
+		}
+	}
+	if (ui_html_appendf(&html, "</body></html>"))
+		goto memory_error;
+
+	fz_var(buffer);
+	fz_var(html_doc);
 	fz_var(page);
+	fz_var(pix);
+	fz_var(dev);
+	fz_var(out);
 	fz_try(ctx)
 	{
-		page = fz_load_page(ctx, d->doc, pageno);
-		b = fz_bound_page(ctx, page);
-#if DB_SEARCH_HAS_MARK
-		n = fz_search_page(ctx, page, needle, NULL, q, max);
-#else
-		n = fz_search_page(ctx, page, needle, q, max);
-#endif
+		buffer = fz_new_buffer_from_copied_data(ctx,
+			(const unsigned char *)html.data, html.length);
+		html_doc = fz_open_document_with_buffer(ctx, "text/html", buffer);
+		/* CSS pixels are 0.75 MuPDF points; scale back to one output pixel. */
+		fz_layout_document(ctx, html_doc, width * 0.75f, height * 0.75f, 12.0f);
+		if (fz_count_pages(ctx, html_doc) < 1)
+			fz_throw(ctx, FZ_ERROR_GENERIC, "MuPDF produced no UI text page");
+		page = fz_load_page(ctx, html_doc, 0);
+		pix = fz_new_pixmap_with_bbox(ctx, fz_device_rgb(ctx),
+			fz_make_irect(0, 0, width, height), NULL, 1);
+		/* Clear every component, including alpha, to zero. The _with_value
+		 * variant forces alpha to 255 and creates an opaque black canvas. */
+		fz_clear_pixmap(ctx, pix);
+		dev = fz_new_draw_device(ctx, fz_identity, pix);
+		fz_run_page(ctx, page, dev, fz_scale(4.0f / 3.0f, 4.0f / 3.0f), NULL);
+		fz_close_device(ctx, dev);
+		samples = fz_pixmap_samples(ctx, pix);
+		sample_stride = fz_pixmap_stride(ctx, pix);
+		components = fz_pixmap_components(ctx, pix);
+		if (components != 4 || sample_stride < width * 4)
+			fz_throw(ctx, FZ_ERROR_GENERIC, "unexpected MuPDF UI text pixmap format");
+		out = malloc((size_t)width * (size_t)height * 4u);
+		if (!out)
+			fz_throw(ctx, FZ_ERROR_GENERIC, "out of memory copying UI text");
+		for (y = 0; y < height; y++)
+			memcpy(out + (size_t)y * (size_t)width * 4u,
+				samples + (size_t)y * (size_t)sample_stride,
+				(size_t)width * 4u);
+
+
 	}
 	fz_always(ctx)
-		fz_drop_page(ctx, page);
-	fz_catch(ctx)
-		n = 0;
-	for (i = 0; i < n; i++)
 	{
-		fz_rect r = fz_rect_from_quad(q[i]);
-		out[i].x0 = r.x0 - b.x0;
-		out[i].y0 = r.y0 - b.y0;
-		out[i].x1 = r.x1 - b.x0;
-		out[i].y1 = r.y1 - b.y0;
+		fz_drop_device(ctx, dev);
+		fz_drop_pixmap(ctx, pix);
+		fz_drop_page(ctx, page);
+		fz_drop_document(ctx, html_doc);
+		fz_drop_buffer(ctx, buffer);
 	}
-	free(q);
-	return n;
+	fz_catch(ctx)
+	{
+		set_error(d, fz_caught_message(ctx));
+		free(out);
+		out = NULL;
+		ok = 0;
+	}
+	free(html.data);
+	if (!ok)
+		return -1;
+	*rgba = out;
+	*stride = width * 4;
+	return 0;
+
+memory_error:
+	free(html.data);
+	set_error(d, "out of memory building UI text");
+	return -1;
 }
+
 
 /* ---- outline ---- */
 
@@ -1017,6 +1312,8 @@ static int resolve_page(db_doc *d, const char *uri)
 	return pg;
 }
 
+#define DB_OUTLINE_MAX_DEPTH 128
+
 static int walk(db_doc *d, fz_outline *o, int level, vec_t *v)
 {
 	for (; o; o = o->next)
@@ -1025,14 +1322,15 @@ static int walk(db_doc *d, fz_outline *o, int level, vec_t *v)
 		it.title = strdup(o->title ? o->title : "");
 		it.page = resolve_page(d, o->uri);
 		it.level = level;
-		it.is_open = o->is_open ? 1 : 0;
-		it.has_children = o->down ? 1 : 0;
 		if (!it.title || vec_push(v, &it))
 		{
 			free(it.title);
 			return -1;
 		}
-		if (o->down && walk(d, o->down, level + 1, v))
+		/* Ignore descendants beyond this limit rather than recurse without bound
+		 * on a malformed or pathologically deep document outline. */
+		if (o->down && level + 1 < DB_OUTLINE_MAX_DEPTH
+			&& walk(d, o->down, level + 1, v))
 			return -1;
 	}
 	return 0;

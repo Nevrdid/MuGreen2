@@ -9,7 +9,7 @@ This is a single-document reader for Linux devices. The build supports AArch64, 
 - Opens one document per invocation (PDF, EPUB, TXT, CBZ, or CBR).
 - MuPDF-backed PDF, EPUB, TXT, CBZ, and CBR rendering.
 - SDL2 display and controller input.
-- Document table of contents (when present in the PDF).
+- Document table of contents (when present in the document).
 - Controller-oriented navigation, zoom, rotation, dual-page view, and night mode.
 - Remembers reader state between launches.
 - Optional right-to-left page navigation for manga and other right-to-left documents.
@@ -25,7 +25,7 @@ This is a single-document reader for Linux devices. The build supports AArch64, 
 | Select + Left | Rotate clockwise |
 | Select + Right | Rotate anti-clockwise |
 | X / Y | Zoom in / zoom out |
-| L1 / R1 | Previous / next page |
+| L1 / R1 | Previous / next page | (TOC: narrow / widen; Help: widen / narrow, 10% steps, bounded to 20–100%)
 | L2 / R2 | Jump -10 / +10 pages (optional) |
 | Start | Toggle document table of contents |
 | Select | Tap for help; hold as a modifier |
@@ -36,7 +36,7 @@ This is a single-document reader for Linux devices. The build supports AArch64, 
 | Select + L1 | Toggle dual-page mode |
 | Select + R1 | Toggle right-to-left manga reading |
 
-Holding a D-pad direction repeats navigation after a 300 ms initial delay, then every 100 ms. Normal reading scrolls by 90% of the viewport by default, leaving a 10% overlap; use `-step=<fraction>` to override this. After reader-rotation mapping, Up turns to the previous document page and Down to the next at a page/spread edge, regardless of reading direction; Left/Right page progression follows LTR/RTL reading direction. Panning direction is unchanged. After the visible page or spread changes, a small page-number overlay appears for about 1.2 seconds. The TOC panel, page indicator and help panel follow the PDF's reader rotation.
+Holding a D-pad direction repeats navigation after a 300 ms initial delay, then every 100 ms. Normal reading scrolls by 90% of the viewport by default, leaving a 10% overlap; use `-step=<fraction>` to override this. After reader-rotation mapping, Up turns to the previous document page and Down to the next at a page/spread edge, regardless of reading direction; Left/Right page progression follows LTR/RTL reading direction. Panning direction is unchanged. After the visible page or spread changes, a small page-number overlay appears for about 1.2 seconds. The TOC panel, page indicator and help panel follow the document's reader rotation.
 
 Some controls are optional and depend on the controller exposing the corresponding SDL input.
 
@@ -76,7 +76,7 @@ ermReader is a focused adaptation of Florian Tobias Schandinat's [Green](https:/
 | Area | Original Green | ermReader |
 | --- | --- | --- |
 | PDF engine | libpoppler | MuPDF, through the shared `document_backend` wrapper |
-| Documents | Multiple documents could be opened and switched between in one process | One PDF document is opened per invocation |
+| Documents | Multiple documents could be opened and switched between in one process | One document is opened per invocation |
 | Input | SDL frontends with keyboard-oriented navigation | SDL2 GameController input with controller hot-plug support |
 | Navigation | Page scrolling, page stepping, direct page entry and text search | Page scrolling and shoulder-button page stepping, plus navigation through the PDF's document outline / table of contents |
 | Display | Single-page viewing, fit modes and zoom | Fit and zoom, rotation, optional dual-page view and night mode |
@@ -106,7 +106,9 @@ List all available built-in and discovered fonts with `ermReader -list-fonts`. F
 ./ermReader -font=/mnt/SDCARD/Fonts/AtkinsonHyperlegible-Regular.ttf /path/to/book.epub
 ```
 
-`ERMREADER_USER_CSS` remains available for additional HTML/EPUB styling and custom `@font-face` rules. Its stylesheet is loaded once when the MuPDF context is initialized. Install the matching compiler and, for cross-builds, a target sysroot containing the platform development files required by SDL2. AArch64/ARMHF builds require libdrm, libgbm, EGL and GLES2 headers and libraries for KMSDRM/OpenGL ES 2. If `SYSROOT` is not supplied, the build scripts ask the selected compiler for its sysroot with `-print-sysroot`; a compiler with no separate sysroot is supported.
+`ERMREADER_USER_CSS` remains available for additional HTML/EPUB styling and custom `@font-face` rules. Its stylesheet is loaded once when the MuPDF context is initialized.
+
+Install the matching compiler and, for cross-builds, a target sysroot containing the platform development files required by SDL2. AArch64/ARMHF builds require libdrm, libgbm, EGL and GLES2 headers and libraries for KMSDRM/OpenGL ES 2. If `SYSROOT` is not supplied, the build scripts ask the selected compiler for its sysroot with `-print-sysroot`; a compiler with no separate sysroot is supported.
 
 1. Build SDL2 for the target architecture:
 
@@ -132,7 +134,7 @@ List all available built-in and discovered fonts with `ermReader -list-fonts`. F
 
    For 32-bit hard-float ARM, use `ARCH=armhf` with a suitable hard-float compiler prefix, such as `arm-linux-gnueabihf-`. The script selects an ARMHF compiler prefix by default for this target. For a native build, run `ARCH=native ./build-mupdf.sh`; it uses the host compiler without a sysroot. Build libarchive first for the same architecture: `build-mupdf.sh` enables MuPDF's `archive=yes` integration and explicitly supplies the matching target headers and static library. The MuPDF 1.24.11 integration is patched to register only ZIP, RAR, and RAR5 archive formats instead of every format supported by libarchive; its generic decompression-filter support is retained.
 
-   By default, the installed headers and libraries are kept separately in `mupdf/aarch64/`, `mupdf/armhf/`, and `mupdf/native/`. Building one architecture therefore won't overwrite another architecture's installed Mudocument files. Set `MUPDF_PREFIX` to override the MuPDF install location. `PREFIX` is reserved for the application install target in the Makefile.
+   By default, the installed headers and libraries are kept separately in `mupdf/aarch64/`, `mupdf/armhf/`, and `mupdf/native/`. Building one architecture therefore won't overwrite another architecture's installed MuPDF files. Set `MUPDF_PREFIX` to override the MuPDF install location. `PREFIX` is reserved for the application install target in the Makefile.
 
 4. Build ermReader against the matching MuPDF, libarchive, and SDL2 development files:
 
@@ -226,7 +228,7 @@ All dependency build scripts verify pinned SHA-256 checksums before extracting t
 
 ## Saved settings and document state
 
-Global preferences (night mode, right-to-left reading, dual-page mode, spread orientation, cover-page offset, controller face-button layout, and optional face-button rotation) are stored in `<datadir>/settings`. Face-button rotation defaults to off. `-face-button-rotation` (or `-face-button-rotation=true`) enables it; `-face-button-rotation=false` disables it. A bare `-face-button-rotation` means `true`. This setting affects ABXY bindings only: D-pad directions always follow reader orientation, and L1/R1 reverse at 180° and 270° (also reversed for RTL). A supplied value overrides the saved preference for that launch, and the effective value is saved on exit. Per-document reading state is stored in `<datadir>/documents/`.
+Global preferences (night mode, right-to-left reading, dual-page mode, spread orientation, cover-page offset, controller face-button layout, optional face-button rotation, and TOC/Help panel widths) are stored in `<datadir>/settings`. TOC and Help panel widths default to 60% and change in 10-percentage-point steps, bounded to 20–100%. In the TOC, L1 narrows and R1 widens the panel; in Help, L1 widens and R1 narrows it. Each panel width is saved immediately and independently. Face-button rotation defaults to off. `-face-button-rotation` (or `-face-button-rotation=true`) enables it; `-face-button-rotation=false` disables it. A bare `-face-button-rotation` means `true`. This setting affects ABXY bindings only: D-pad directions always follow reader orientation, and L1/R1 reverse at 180° and 270° (also reversed for RTL). A supplied value overrides the saved preference for that launch, and the effective value is saved on exit. Per-document reading state is stored in `<datadir>/documents/`.
 
 Set `ERMREADER_FONT_DIR` to choose an external font library without a command-line option. `-font-dir=<directory>` takes precedence over that environment variable.
 

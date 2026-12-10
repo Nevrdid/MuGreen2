@@ -387,8 +387,18 @@ static char *build_user_css(void)
 	}
 	free(user_css);
 	free(font_css);
-	free(combined);
 	free(uri);
+	return combined;
+}
+
+static void load_user_css(fz_context *ctx)
+{
+	char *css = build_user_css();
+	fz_try(ctx)
+		fz_set_user_css(ctx, css);
+	fz_catch(ctx)
+		fprintf(stderr, "ermReader: cannot apply user/reading font CSS: %s\\n", fz_caught_message(ctx));
+	free(css);
 }
 
 void db_configure(size_t store_bytes, int aa_bits)

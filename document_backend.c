@@ -46,6 +46,14 @@ static int g_font_catalog_scanned;
 
 static void load_user_css(fz_context *ctx);
 
+static int scan_font_catalog(void)
+{
+    int result = ermreader_font_catalog_scan(g_font_dir);
+    if (result == 0)
+        g_font_catalog_scanned = 1;
+    return result;
+}
+
 static const char *builtin_css_family(const char *font)
 {
     if (!font) return NULL;
@@ -85,14 +93,21 @@ int db_configure_font_dir(const char *directory)
     }
     if (stat(chosen, &st) || !S_ISDIR(st.st_mode) || access(chosen, R_OK | X_OK))
         return -1;
-    free(g_font_dir);
-    g_font_dir = realpath(chosen, NULL);
-    return g_font_dir ? 0 : -1;
+    {
+        char *resolved = realpath(chosen, NULL);
+        if (!resolved)
+            return -1;
+        if (!g_font_dir || strcmp(g_font_dir, resolved))
+            g_font_catalog_scanned = 0;
+        free(g_font_dir);
+        g_font_dir = resolved;
+    }
+    return 0;
 }
 
 int db_scan_font_catalog(void)
 {
-    return ermreader_font_catalog_scan(g_font_dir);
+    return scan_font_catalog();
 }
 void db_print_fonts(void)
 {
@@ -149,7 +164,7 @@ int db_configure_font(const char *font)
             } else {
                 if (!g_font_dir && db_configure_font_dir(NULL))
                     return -1;
-                if (ermreader_font_catalog_scan(g_font_dir)
+                if ((!g_font_catalog_scanned && scan_font_catalog())
                     || !ermreader_font_catalog_has_family(font))
                     return -1;
                 copy = strdup(font);
@@ -178,12 +193,12 @@ int db_cycle_reading_font(int direction)
 	size_t count = 3, i, j;
 	int current = 0;
 	if (!g_font_catalog_scanned) {
-		if (!g_font_dir)
-			(void)db_configure_font_dir(NULL);
-		if (g_font_dir)
-			(void)ermreader_font_catalog_scan(g_font_dir);
-		g_font_catalog_scanned = 1;
-	}
+        if (!g_font_dir)
+            (void)db_configure_font_dir(NULL);
+        if (g_font_dir && scan_font_catalog())
+            return -1;
+        g_font_catalog_scanned = 1;
+    }
 	families = malloc((ermreader_font_catalog_count() + 3) * sizeof(*families));
 	if (!families)
 		return -1;

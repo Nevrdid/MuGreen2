@@ -397,7 +397,7 @@ static void load_user_css(fz_context *ctx)
 	fz_try(ctx)
 		fz_set_user_css(ctx, css);
 	fz_catch(ctx)
-		fprintf(stderr, "ermReader: cannot apply user/reading font CSS: %s\\n", fz_caught_message(ctx));
+		fprintf(stderr, "ermReader: cannot apply user/reading font CSS: %s\n", fz_caught_message(ctx));
 	free(css);
 }
 

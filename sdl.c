@@ -2256,6 +2256,40 @@ static int LayoutDocumentForViewport(ErmReader_RTD *rtd, SDL_Surface *display)
 	}
 	return 0;
 }
+ 
+static int ReopenDocumentForFont(ErmReader_RTD *rtd, SDL_Surface *display)
+{
+	ErmReader_Document *doc;
+	float layout_w, layout_h;
+	int page, count;
+	if (!ErmReader_IsDocValid(rtd) || !display) return -1;
+	doc = rtd->doc;
+	layout_w = display->w * 0.75f;
+	layout_h = display->h * 0.75f;
+	if (rtd->side_by_side) {
+		if (rtd->spread_vertical) layout_h *= 0.5f;
+		else layout_w *= 0.5f;
+	}
+	page = doc->page_cur;
+	count = db_reopen_for_font(doc->doc, &page, layout_w, layout_h,
+		(float)rtd->reading_font_size);
+	if (count < 0) {
+		fprintf(stderr, "ermReader: cannot apply reading font: %s\n",
+			db_error_message(doc->doc));
+		return -1;
+	}
+	doc->page_count = count;
+	doc->page_cur = page;
+	doc->xoffset = doc->yoffset = 0;
+	if (g_toc) {
+		bool was = g_toc_active;
+		BuildTOC(rtd);
+		SyncTOCToPage(doc->page_cur);
+		g_toc_active = was;
+	}
+	return 0;
+}
+
 
 static int	Render( ErmReader_RTD *rtd, int *failed_page )
 {
@@ -2999,9 +3033,8 @@ static void SelectChord(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags)
 					ShowActionMessage(message);
 				}
 				if (doc && db_is_reflowable(doc->doc)) {
-					if (LayoutDocumentForViewport(rtd, display))
-						*flags |= FLAG_QUIT;
-					*flags |= FLAG_RENDER;
+					if (ReopenDocumentForFont(rtd, display) == 0)
+						*flags |= FLAG_RENDER;
 				}
 			}
 			break;

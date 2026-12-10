@@ -3338,13 +3338,24 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 						if (g_select_button_held) g_select_chord_used = true;
 						else if (g_state == NORMAL)
 						{
-							StopHeldZoom(); g_main_menu_selection = 0;
-							g_state = MAIN_MENU; flags |= FLAG_RENDER;
+							ListNavStop();
+							StopHeldZoom();
+							g_main_menu_selection = 0;
+							g_state = MAIN_MENU;
+							flags |= FLAG_RENDER;
 						}
 						else if (g_state == MAIN_MENU)
-						{ g_state = NORMAL; flags |= FLAG_RENDER; }
+						{
+							ListNavStop();
+							g_state = NORMAL;
+							flags |= FLAG_RENDER;
+						}
 						else if (g_state == OPTIONS)
-						{ g_state = MAIN_MENU; flags |= FLAG_RENDER; }
+						{
+							ListNavStop();
+							g_state = MAIN_MENU;
+							flags |= FLAG_RENDER;
+						}
 						else if (g_state == TOC) g_state = TOCInput(rtd, button, &flags);
 						else if (g_state == HELP) g_state = HelpInput(rtd, button, &flags);
 						break;

@@ -2469,7 +2469,7 @@ static void RenderHelpContent(SDL_Surface *display, ErmReader_RTD *rtd)
 	DrawUtf8(display, x0, 8, panel_extent - 8, line_h,
 		"Controls  (B / Start: close)", 0xFF, 0xFF, 0xCC);
 	DrawUtf8(display, x0, 44, panel_extent - 8, line_h,
-		"Up/Down: select   Left/Right: fold   L1/R1: width", 0x80, 0x80, 0x90);
+		"Up/Down: select   Left/Right: fold   L1: widen   R1: narrow", 0x80, 0x80, 0x90);
 	visible = (display->h - y0 - 8) / visual_line_h;
 	if (visible < 1) visible = 1;
 	count = HelpVisibleLineCount();

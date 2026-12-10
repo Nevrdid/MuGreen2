@@ -868,7 +868,9 @@ void DrawString(SDL_Surface *display, int x, int y, const char *str, Uint32 colo
 	DrawStringBitmap(display, x, y, str, color);
 }
 
-/* Queue Unicode labels for one batched MuPDF render per overlay surface. */
+/* Queue Unicode labels for one batched MuPDF render per overlay surface.
+ * db_render_ui_text lays out CSS coordinates at 3/4 scale and rasterizes at
+ * 4/3. Keep this legacy helper for TOC/Help, whose layout uses CSS units. */
 static int DrawUtf8(SDL_Surface *display, int x, int y, int max_w, int line_h,
 	const char *utf8, Uint8 r, Uint8 g, Uint8 b)
 {
@@ -876,6 +878,48 @@ static int DrawUtf8(SDL_Surface *display, int x, int y, int max_w, int line_h,
 		return 0;
 	QueueUIText(display, x, y, max_w, line_h, 21, utf8, r, g, b);
 	return line_h;
+}
+
+/* Menu and dialog geometry is expressed in actual framebuffer pixels, like
+ * SDL_FillRect. Convert only the vertical metrics/font size to the CSS space
+ * used by MuPDF; horizontal coordinates already round-trip unchanged. */
+static int DrawUtf8Pixels(SDL_Surface *display, int x, int y, int max_w,
+	int line_h, int font_size, const char *utf8, Uint8 r, Uint8 g, Uint8 b)
+{
+	int css_y = (y * 3 + 2) / 4;
+	int css_line_h = (line_h * 3 + 2) / 4;
+	int css_font_size = (font_size * 3 + 2) / 4;
+
+	if (!utf8 || !*utf8 || max_w <= 0 || css_line_h < 6)
+		return 0;
+	QueueUIText(display, x, css_y, max_w, css_line_h, css_font_size,
+		utf8, r, g, b);
+	return line_h;
+}
+
+static void QueueUITextWithRowHighlightPixels(SDL_Surface *display,
+	int x, int y, int max_width, int line_height, int font_size,
+	const char *text, Uint8 r, Uint8 g, Uint8 b,
+	int highlight_x, int highlight_width, int highlight_height,
+	Uint32 highlight_color)
+{
+	int before = g_pending_ui_text_count;
+
+	QueueUIText(display, x, (y * 3 + 2) / 4, max_width,
+		(line_height * 3 + 2) / 4, (font_size * 3 + 2) / 4,
+		text, r, g, b);
+	if (g_pending_ui_text_count > before) {
+		PendingUIText *pending = &g_pending_ui_text[g_pending_ui_text_count - 1];
+		pending->highlight_x = highlight_x;
+		pending->highlight_width = highlight_width;
+		pending->highlight_height = highlight_height;
+		pending->highlight_color = highlight_color;
+	} else if (display && highlight_width > 0 && highlight_height > 0) {
+		SDL_Rect box = { highlight_x, y, highlight_width, highlight_height };
+		SDL_FillRect(display, &box, highlight_color);
+		DrawUtf8Pixels(display, x, y, max_width, line_height, font_size,
+			text, r, g, b);
+	}
 }
 
 
@@ -2531,10 +2575,10 @@ static void RenderMainMenu(SDL_Surface *display)
 {
 	SDL_Rect panel, border;
 	int panel_w = display->w < 480 ? display->w - 24 : 420;
-	int panel_h = 260;
+	int panel_h = 244;
 	int x = (display->w - panel_w) / 2;
 	int y = (display->h - panel_h) / 2;
-	int i;
+	int pad = 24, row_y = y + 76, row_gap = 44, i;
 	const char *items[] = { "Options", "Help", "Exit" };
 	Uint32 background = SDL_MapRGBA(display->format, 0x20, 0x20, 0x20, 0xF4);
 	Uint32 outline = SDL_MapRGBA(display->format, 0x88, 0x88, 0x98, 0xFF);
@@ -2543,43 +2587,54 @@ static void RenderMainMenu(SDL_Surface *display)
 	panel.x = x; panel.y = y; panel.w = panel_w; panel.h = panel_h;
 	SDL_FillRect(display, &panel, background);
 	border = panel;
-	border.h = 3; SDL_FillRect(display, &border, outline);
-	border.y = y + panel_h - 3; SDL_FillRect(display, &border, outline);
-	border = panel; border.w = 3; SDL_FillRect(display, &border, outline);
-	border.x = x + panel_w - 3; SDL_FillRect(display, &border, outline);
+	border.h = 2; SDL_FillRect(display, &border, outline);
+	border.y = y + panel_h - 2; SDL_FillRect(display, &border, outline);
+	border = panel; border.w = 2; SDL_FillRect(display, &border, outline);
+	border.x = x + panel_w - 2; SDL_FillRect(display, &border, outline);
 
-	DrawUtf8(display, x + 24, y + 22, panel_w - 48, 34, "Menu", 0xF0, 0xF0, 0xF0);
+	DrawUtf8Pixels(display, x + pad, y + 20, panel_w - 2 * pad,
+		34, 26, "Menu", 0xF0, 0xF0, 0xF0);
 	for (i = 0; i < 3; i++)
 	{
-		int row_y = y + 82 + i * 48;
+		int item_y = row_y + i * row_gap;
 		if (i == g_main_menu_selection)
-			QueueUITextWithRowHighlight(display, x + 24, row_y,
-				panel_w - 48, 32, 24, items[i], 0xFF, 0xFF, 0x00,
-				x + 12, panel_w - 24, 40, selected);
+			QueueUITextWithRowHighlightPixels(display, x + pad, item_y,
+				panel_w - 2 * pad, 30, 22, items[i], 0xFF, 0xFF, 0x00,
+				x + 12, panel_w - 24, 34, selected);
 		else
-			DrawUtf8(display, x + 24, row_y, panel_w - 48, 32,
-				items[i], 0xD0, 0xD0, 0xD0);
+			DrawUtf8Pixels(display, x + pad, item_y, panel_w - 2 * pad,
+				30, 22, items[i], 0xD0, 0xD0, 0xD0);
 	}
-	DrawUtf8(display, x + 24, y + panel_h - 34, panel_w - 48, 24,
-		"A: select    B: close", 0x90, 0x90, 0xA0);
+	DrawUtf8Pixels(display, x + pad, y + panel_h - 30,
+		panel_w - 2 * pad, 20, 14, "A: select    B: close",
+		0x90, 0x90, 0xA0);
 }
 
 static void RenderOptionsPanel(SDL_Surface *display)
 {
-	SDL_Rect panel;
+	SDL_Rect panel, border;
 	int panel_w = display->w * 3 / 5;
-	int panel_h = 190;
+	int panel_h = 184;
 	int x, y = (display->h - panel_h) / 2;
+	int pad = 22;
 	if (panel_w < 300) panel_w = display->w - 24;
+	if (panel_w > 520) panel_w = 520;
 	x = (display->w - panel_w) / 2;
 	panel.x = x; panel.y = y; panel.w = panel_w; panel.h = panel_h;
 	SDL_FillRect(display, &panel,
 		SDL_MapRGBA(display->format, 0x30, 0x30, 0x30, 0xF4));
-	DrawUtf8(display, x + 20, y + 20, panel_w - 40, 34, "Options", 0xF0, 0xF0, 0xF0);
-	DrawUtf8(display, x + 20, y + 78, panel_w - 40, 30,
-		"Reader settings will appear here.", 0xD0, 0xD0, 0xD0);
-	DrawUtf8(display, x + 20, y + panel_h - 38, panel_w - 40, 26,
-		"B / Start: back to menu", 0x90, 0x90, 0xA0);
+	border = panel;
+	border.h = 2;
+	SDL_FillRect(display, &border,
+		SDL_MapRGBA(display->format, 0x88, 0x88, 0x98, 0xFF));
+	DrawUtf8Pixels(display, x + pad, y + 20, panel_w - 2 * pad,
+		34, 26, "Options", 0xF0, 0xF0, 0xF0);
+	DrawUtf8Pixels(display, x + pad, y + 76, panel_w - 2 * pad,
+		30, 20, "Reader settings will appear here.",
+		0xD0, 0xD0, 0xD0);
+	DrawUtf8Pixels(display, x + pad, y + panel_h - 30,
+		panel_w - 2 * pad, 20, 14, "B / Start: back to menu",
+		0x90, 0x90, 0xA0);
 }
 
 static RState MainMenuInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags)

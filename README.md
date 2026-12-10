@@ -26,9 +26,11 @@ This is a single-document reader for Linux devices. The build supports AArch64, 
 | Select + Right | Rotate anti-clockwise |
 | X / Y | Zoom in / zoom out |
 | L1 / R1 | Previous / next page | (TOC: narrow / widen; Help: widen / narrow, 10% steps, bounded to 20–100%)
+| L2 / R2 | Jump -10 / +10 pages (optional) |
 | Start | Open the centered main menu (Options / Help / Exit) |
 | Select | Open / close the table of contents; hold as a modifier |
 | B | Exit reader; close the main menu / panel (Options returns to menu) |
+| Guide | Exit (optional) |
 | Select + B | Toggle night mode |
 | Select + X | Toggle cover-page offset (page 1 alone, then 2–3, 4–5, etc.) |
 | Select + L1 | Toggle dual-page mode |

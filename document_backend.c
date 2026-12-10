@@ -1330,6 +1330,23 @@ int db_render_ui_text(db_doc *d, int width, int height,
 			memcpy(out + (size_t)y * (size_t)width * 4u,
 				samples + (size_t)y * (size_t)sample_stride,
 				(size_t)width * 4u);
+		/* MuPDF's HTML renderer does not guarantee per-block clipping for
+		 * nowrap text. Clip each line in the raster output using the exact
+		 * framebuffer width supplied by the caller, independent of font metrics. */
+		for (i = 0; i < count; i++) {
+			int right = items[i].x + items[i].max_width;
+			int top = (items[i].y * 4 + 2) / 3;
+			int bottom = top + (items[i].line_height * 4 + 2) / 3;
+			int row;
+			if (right < 0) right = 0;
+			if (right > width) right = width;
+			if (top < 0) top = 0;
+			if (bottom > height) bottom = height;
+			if (right >= width || bottom <= top) continue;
+			for (row = top; row < bottom; row++)
+				memset(out + ((size_t)row * (size_t)width + (size_t)right) * 4u,
+					0, (size_t)(width - right) * 4u);
+		}
 
 
 	}

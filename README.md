@@ -124,7 +124,7 @@ Install the matching compiler and, for cross-builds, a target sysroot containing
    ARCH=aarch64 ./build-libarchive.sh
    ```
 
-   The script builds libarchive 3.8.11 with the selected target compiler and installs `libarchive.a` and its headers under `libarchive/aarch64/`, `libarchive/armhf/`, or `libarchive/native/`. The build disables unrelated archive utilities and optional compression/crypto dependencies; RAR decoding is provided by libarchive itself. The resulting library is linked statically, so it does not need to be deployed separately. CMake 3.17 or newer is required. Set `LIBARCHIVE_PREFIX` to override the install location.
+   The script builds libarchive 3.8.11 with the selected target compiler and installs `libarchive.a` and its headers under `libarchive/aarch64/`, `libarchive/armhf/`, or `libarchive/native/`. The build disables unrelated archive utilities and optional compression/crypto dependencies; RAR decoding is provided by libarchive itself. The resulting library is linked statically, so it does not need to be deployed separately. CMake 3.17 or newer is required. Set `LIBARCHIVE_PREFIX` to override the install location. The MuPDF build also uses `pkg-config` to discover the target libarchive installation; install the `pkg-config` package and ensure `PKG_CONFIG_PATH` includes the target's `lib/pkgconfig` directory (for example, `libarchive/aarch64/lib/pkgconfig` for an AArch64 build).
 
 3. Build the trimmed static MuPDF libraries:
 
@@ -132,7 +132,7 @@ Install the matching compiler and, for cross-builds, a target sysroot containing
    ARCH=aarch64 ./build-mupdf.sh
    ```
 
-   For 32-bit hard-float ARM, use `ARCH=armhf` with a suitable hard-float compiler prefix, such as `arm-linux-gnueabihf-`. The script selects an ARMHF compiler prefix by default for this target. For a native build, run `ARCH=native ./build-mupdf.sh`; it uses the host compiler without a sysroot. Build libarchive first for the same architecture: `build-mupdf.sh` enables MuPDF's `archive=yes` integration and explicitly supplies the matching target headers and static library. The MuPDF 1.24.11 integration is patched to register only ZIP, RAR, and RAR5 archive formats instead of every format supported by libarchive; its generic decompression-filter support is retained.
+   For 32-bit hard-float ARM, use `ARCH=armhf` with a suitable hard-float compiler prefix, such as `arm-linux-gnueabihf-`. The script selects an ARMHF compiler prefix by default for this target. For a native build, run `ARCH=native ./build-mupdf.sh`; it uses the host compiler without a sysroot. Build libarchive first for the same architecture: `build-mupdf.sh` enables MuPDF's `archive=yes` integration and explicitly supplies the matching target headers and static library. The MuPDF 1.28.7 integration is patched to register only ZIP, RAR, and RAR5 archive formats instead of every format supported by libarchive; its generic decompression-filter support is retained. MuPDF 1.28.7 is required for per-document EPUB stylesheet changes, which let live font-family changes invalidate EPUB chapter caches without reopening the document. The build script pins this version.
 
    By default, the installed headers and libraries are kept separately in `mupdf/aarch64/`, `mupdf/armhf/`, and `mupdf/native/`. Building one architecture therefore won't overwrite another architecture's installed MuPDF files. Set `MUPDF_PREFIX` to override the MuPDF install location. `PREFIX` is reserved for the application install target in the Makefile.
 
@@ -224,7 +224,7 @@ effective values are persisted on exit.
 
 A sample shell launcher is provided at `examples/launch-ermreader.sh`.
 
-All dependency build scripts verify pinned SHA-256 checksums before extracting their default source releases: MuPDF 1.24.11, SDL2 2.30.8, and libarchive 3.8.11. Other MuPDF versions require an explicit `MUPDF_SHA256` value. Network access is required for the first download. Checksum verification is performed when the archive is extracted; if the corresponding source directory already exists, the script reuses it without re-verifying the extracted tree. Remove that directory to force a fresh, verified extraction.
+All dependency build scripts verify pinned SHA-256 checksums before extracting their default source releases: MuPDF 1.28.7, SDL2 2.30.8, and libarchive 3.8.11. The MuPDF build script currently requires 1.28.7 because the reader uses its per-document styling API. Network access is required for the first download. Checksum verification is performed when the archive is extracted; if the corresponding source directory already exists, the script reuses it without re-verifying the extracted tree. Remove that directory to force a fresh, verified extraction.
 
 ## Saved settings and document state
 

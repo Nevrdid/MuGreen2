@@ -52,6 +52,7 @@
 
 #define FLAG_QUIT	0x0001
 #define FLAG_RENDER	0x0002
+#define FLAG_OVERLAY	0x0004
 
 
 typedef enum
@@ -288,9 +289,9 @@ static RState	HelpInput( ErmReader_RTD *rtd, Uint8 button, unsigned short *flags
 static int	HelpMaxScrollForHeight( int height );
 
 /* ---- SDL2 display ----
- * All drawing goes into g_fb, an off-screen XRGB8888 surface (so the PDF backend can render straight into it,
- * whatever pixel format the window/driver uses). Present() uploads it to a streaming texture and shows it.
- * display_rotation rotates the final image independently of document controls. */
+ * PDF drawing goes into g_fb, an off-screen XRGB8888 surface. Overlay drawing
+ * stays on a separate ARGB layer. Present() uploads only layers dirtied by the
+ * current invalidation; display_rotation rotates both layers together. */
 static SDL_Window	*g_window = NULL;
 static SDL_Renderer	*g_renderer = NULL;
 static SDL_Texture	*g_texture = NULL;
@@ -298,6 +299,7 @@ static SDL_Surface	*g_fb = NULL;
 /* Logical-PDF UI is kept on its own layer. Both layers receive the same final rotation. */
 static SDL_Surface	*g_overlay_fb = NULL;
 static SDL_Texture	*g_overlay_texture = NULL;
+static bool g_overlay_visible = false;
 
 static SDL_Surface	*DrawSurface( void )
 {
@@ -318,6 +320,7 @@ static void	DestroyFramebuffer( void )
 	g_fb = NULL;
 	g_overlay_texture = NULL;
 	g_overlay_fb = NULL;
+	g_overlay_visible = false;
 }
 
 /* (Re)create the framebuffer and its texture; 0 on success */
@@ -354,14 +357,15 @@ static Uint8	*DstPixel( SDL_Surface *d, int lx, int ly )
 
 /* PDF content and UI are composed in logical coordinates. Present() applies
  * the same final reader/display rotation to both layers. */
-static void	Present( void )
+static void	Present( bool content_dirty, bool overlay_dirty )
 {
 	int ow, oh;
 	SDL_Rect dst;
 	double angle = (double)(((g_reader_rotation + g_display_rotation) & 3) * 90);
 	if (!g_fb || !g_texture)
 		return;
-	SDL_UpdateTexture(g_texture, NULL, g_fb->pixels, g_fb->pitch);
+	if (content_dirty)
+		SDL_UpdateTexture(g_texture, NULL, g_fb->pixels, g_fb->pitch);
 	SDL_RenderClear(g_renderer);
 	if (SDL_GetRendererOutputSize(g_renderer, &ow, &oh) == 0)
 	{
@@ -372,13 +376,14 @@ static void	Present( void )
 		SDL_RenderCopyEx(g_renderer, g_texture, NULL, &dst, angle, NULL,
 			SDL_FLIP_NONE);
 		/* UI follows reader rotation. */
-		if (g_overlay_fb && g_overlay_texture)
+		if (overlay_dirty && g_overlay_visible && g_overlay_fb && g_overlay_texture)
 		{
 			SDL_UpdateTexture(g_overlay_texture, NULL, g_overlay_fb->pixels,
 				g_overlay_fb->pitch);
+		}
+		if (g_overlay_visible && g_overlay_texture)
 			SDL_RenderCopyEx(g_renderer, g_overlay_texture, NULL, &dst, angle,
 				NULL, SDL_FLIP_NONE);
-		}
 	}
 	SDL_RenderPresent(g_renderer);
 }
@@ -1160,7 +1165,7 @@ static void AdjustPanelWidth(ErmReader_RTD *rtd, bool help, int direction, unsig
 	if (*width < 20) *width = 20;
 	if (*width > 100) *width = 100;
 	ErmReader_SaveSettings(rtd);
-	*flags |= FLAG_RENDER;
+	*flags |= FLAG_OVERLAY;
 }
 
 static void RenderTOCContent(SDL_Surface *display, int panel_width)
@@ -1468,7 +1473,7 @@ static RState TOCInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags)
 	{
 		case SDL_CONTROLLER_BUTTON_B:
 		case SDL_CONTROLLER_BUTTON_START:
-			ListNavStop(); g_toc_active = false; *flags |= FLAG_RENDER; return NORMAL;
+			ListNavStop(); g_toc_active = false; *flags |= FLAG_OVERLAY; return NORMAL;
 		case SDL_CONTROLLER_BUTTON_A:
 			if (g_toc_count > 0 && TOCGoToPage(rtd, g_toc_entries[g_toc_sel].node, flags))
 			{ ListNavStop(); g_toc_active = false; return NORMAL; }
@@ -1488,7 +1493,7 @@ static RState TOCInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags)
 				if (g_toc_sel != old_sel)
 				{
 					TOCListNavStart(button, dir);
-					*flags |= FLAG_RENDER;
+					*flags |= FLAG_OVERLAY;
 				}
 				else
 					ListNavStop();
@@ -1526,7 +1531,7 @@ static RState TOCInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags)
 				/* A leaf or an already-open node has no hierarchy action.
 				 * Avoid needlessly re-running the cached text composition. */
 				if (changed)
-					*flags |= FLAG_RENDER;
+					*flags |= FLAG_OVERLAY;
 			}
 			break;
 	}
@@ -2257,7 +2262,7 @@ static int LayoutDocumentForViewport(ErmReader_RTD *rtd, SDL_Surface *display)
 	return 0;
 }
  
-static int	Render( ErmReader_RTD *rtd, int *failed_page )
+static int	Render( ErmReader_RTD *rtd, int *failed_page, bool render_content, bool render_overlay )
 {
 	ErmReader_Document *doc;
 	SDL_Surface *display;
@@ -2270,7 +2275,7 @@ static int	Render( ErmReader_RTD *rtd, int *failed_page )
 	if (!display)
 		return -1;
 
-	if (ErmReader_IsDocValid(rtd))
+	if (render_content && ErmReader_IsDocValid(rtd))
 	{
 		doc = rtd->doc;
 		rotation = doc->rotation & 3;
@@ -2302,7 +2307,7 @@ static int	Render( ErmReader_RTD *rtd, int *failed_page )
 			&& RenderLogicalPDFSpread(rtd, display, failed_page)))
 			(void)RenderLogicalPDFPage(rtd, display, failed_page);
 	}
-	else
+	else if (render_content)
 	{
 		rect.x = rect.y = 0;
 		rect.w = display->w;
@@ -2315,32 +2320,43 @@ static int	Render( ErmReader_RTD *rtd, int *failed_page )
 	}
 
 
-	if (ErmReader_IsDocValid(rtd) && g_page_indicator_pending)
+	if (render_content && ErmReader_IsDocValid(rtd) && g_page_indicator_pending)
 	{
 		g_page_indicator_until = SDL_GetTicks() + PAGE_INDICATOR_DURATION_MS;
 		g_page_indicator_pending = 0;
 	}
-	if (g_overlay_fb)
+	if (render_overlay && g_overlay_fb)
 	{
-		SDL_FillRect(g_overlay_fb, NULL,
-			SDL_MapRGBA(g_overlay_fb->format, 0, 0, 0, 0));
-		if (ErmReader_IsDocValid(rtd))
-			RenderTOC(g_overlay_fb, rtd);
-		RenderHelp(g_overlay_fb, rtd);
-		if (g_state == MAIN_MENU)
-			RenderMainMenu(g_overlay_fb);
-		else if (g_state == OPTIONS)
-			RenderOptionsPanel(g_overlay_fb, rtd);
-		if (ErmReader_IsDocValid(rtd) && g_state == NORMAL
+		bool page_indicator_visible = ErmReader_IsDocValid(rtd) && g_state == NORMAL
 			&& g_page_indicator_until
-			&& !SDL_TICKS_PASSED(SDL_GetTicks(), g_page_indicator_until))
-			RenderLogicalPageIndicator(g_overlay_fb, rtd, rtd->doc);
-		if (g_state == NORMAL && g_action_message[0] && g_action_message_until
-			&& !SDL_TICKS_PASSED(SDL_GetTicks(), g_action_message_until))
-			RenderActionMessage(g_overlay_fb);
-		FlushUIText(g_overlay_fb, ErmReader_IsDocValid(rtd) ? rtd->doc->doc : NULL);
+			&& !SDL_TICKS_PASSED(SDL_GetTicks(), g_page_indicator_until);
+		bool action_message_visible = g_state == NORMAL && g_action_message[0]
+			&& g_action_message_until
+			&& !SDL_TICKS_PASSED(SDL_GetTicks(), g_action_message_until);
+		g_overlay_visible = g_toc_active || g_help_active
+			|| g_state == MAIN_MENU || g_state == OPTIONS
+			|| page_indicator_visible || action_message_visible;
+		/* An empty overlay needs no surface clear, text composition, upload,
+		 * or second texture copy. Its stale texture is simply not presented. */
+		if (g_overlay_visible)
+		{
+			SDL_FillRect(g_overlay_fb, NULL,
+				SDL_MapRGBA(g_overlay_fb->format, 0, 0, 0, 0));
+			if (ErmReader_IsDocValid(rtd))
+				RenderTOC(g_overlay_fb, rtd);
+			RenderHelp(g_overlay_fb, rtd);
+			if (g_state == MAIN_MENU)
+				RenderMainMenu(g_overlay_fb);
+			else if (g_state == OPTIONS)
+				RenderOptionsPanel(g_overlay_fb, rtd);
+			if (page_indicator_visible)
+				RenderLogicalPageIndicator(g_overlay_fb, rtd, rtd->doc);
+			if (action_message_visible)
+				RenderActionMessage(g_overlay_fb);
+			FlushUIText(g_overlay_fb, ErmReader_IsDocValid(rtd) ? rtd->doc->doc : NULL);
+		}
 	}
-	Present();
+	Present(render_content, render_overlay);
 	return *failed_page >= 0 ? -1 : 0;
 }
 
@@ -2505,7 +2521,7 @@ static RState	OpenHelpPanel( unsigned short *flags )
 	{
 		ListNavStop();
 		g_help_active = false;
-		*flags |= FLAG_RENDER;
+		*flags |= FLAG_OVERLAY;
 		return g_help_return_state;
 	}
 	
@@ -2516,7 +2532,7 @@ static RState	OpenHelpPanel( unsigned short *flags )
 		g_help_section_open[i] = false;
 	g_help_scroll = 0;
 	g_help_selected = 0;
-	*flags |= FLAG_RENDER;
+	*flags |= FLAG_OVERLAY;
 	return HELP;
 }
 
@@ -2708,18 +2724,18 @@ static RState MainMenuInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *fl
 	switch (button)
 	{
 		case SDL_CONTROLLER_BUTTON_B:
-			ListNavStop(); *flags |= FLAG_RENDER; return NORMAL;
+			ListNavStop(); *flags |= FLAG_OVERLAY; return NORMAL;
 		case SDL_CONTROLLER_BUTTON_DPAD_UP:
 		case SDL_CONTROLLER_BUTTON_DPAD_LEFT:
 			g_main_menu_selection = (g_main_menu_selection + 2) % 3;
-			*flags |= FLAG_RENDER; break;
+			*flags |= FLAG_OVERLAY; break;
 		case SDL_CONTROLLER_BUTTON_DPAD_DOWN:
 		case SDL_CONTROLLER_BUTTON_DPAD_RIGHT:
 			g_main_menu_selection = (g_main_menu_selection + 1) % 3;
-			*flags |= FLAG_RENDER; break;
+			*flags |= FLAG_OVERLAY; break;
 		case SDL_CONTROLLER_BUTTON_A:
 			ListNavStop();
-			if (g_main_menu_selection == 0) { *flags |= FLAG_RENDER; return OPTIONS; }
+			if (g_main_menu_selection == 0) { *flags |= FLAG_OVERLAY; return OPTIONS; }
 			if (g_main_menu_selection == 1) {
 				g_help_return_state = MAIN_MENU;
 				return OpenHelpPanel(flags);
@@ -2740,17 +2756,17 @@ static RState OptionsInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *fla
 	if (button == SDL_CONTROLLER_BUTTON_B || button == SDL_CONTROLLER_BUTTON_START)
 	{
 		ListNavStop();
-		*flags |= FLAG_RENDER;
+		*flags |= FLAG_OVERLAY;
 		return MAIN_MENU;
 	}
 	if (button == SDL_CONTROLLER_BUTTON_DPAD_UP) {
 		g_options_selection = (g_options_selection + 9) % 10;
-		*flags |= FLAG_RENDER;
+		*flags |= FLAG_OVERLAY;
 		return OPTIONS;
 	}
 	if (button == SDL_CONTROLLER_BUTTON_DPAD_DOWN) {
 		g_options_selection = (g_options_selection + 1) % 10;
-		*flags |= FLAG_RENDER;
+		*flags |= FLAG_OVERLAY;
 		return OPTIONS;
 	}
 	if (button == SDL_CONTROLLER_BUTTON_DPAD_LEFT)
@@ -2832,7 +2848,10 @@ static RState OptionsInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *fla
 	ErmReader_SaveSettings(rtd);
 	if (doc && (g_options_selection == 5 || g_options_selection == 6))
 		ErmReader_SaveDocumentState(doc);
-	*flags |= FLAG_RENDER;
+	if (g_options_selection <= 6)
+		*flags |= FLAG_RENDER;
+	else
+		*flags |= FLAG_OVERLAY;
 	return OPTIONS;
 }
 
@@ -2847,7 +2866,7 @@ static RState HelpInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags)
 		case SDL_CONTROLLER_BUTTON_START:
 			ListNavStop();
 			g_help_active = false;
-			*flags |= FLAG_RENDER;
+			*flags |= FLAG_OVERLAY;
 			return g_help_return_state;
 		case SDL_CONTROLLER_BUTTON_LEFTSHOULDER:
 			AdjustPanelWidth(rtd, true, 1, flags);
@@ -2861,7 +2880,7 @@ static RState HelpInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags)
 			{
 				HelpStepSelection(dir, DrawSurface()->h);
 				HelpListNavStart(button, dir);
-				*flags |= FLAG_RENDER;
+				*flags |= FLAG_OVERLAY;
 			}
 			else if (section >= 0
 				&& (button == SDL_CONTROLLER_BUTTON_DPAD_LEFT
@@ -2880,7 +2899,7 @@ static RState HelpInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags)
 					}
 					if (g_help_scroll > HelpMaxScrollForHeight(DrawSurface()->h))
 						g_help_scroll = HelpMaxScrollForHeight(DrawSurface()->h);
-					*flags |= FLAG_RENDER;
+					*flags |= FLAG_OVERLAY;
 				}
 			}
 			break;
@@ -2897,7 +2916,7 @@ static RState	OpenTOCPanel( ErmReader_RTD *rtd, unsigned short *flags )
 	if (g_toc_active)
 	{
 		g_toc_active = false;
-		*flags |= FLAG_RENDER;
+		*flags |= FLAG_OVERLAY;
 		return NORMAL;
 	}
 	
@@ -2909,7 +2928,7 @@ static RState	OpenTOCPanel( ErmReader_RTD *rtd, unsigned short *flags )
 	CollapseTOCBranches(g_toc);
 	SyncTOCToPage( rtd->doc->page_cur );
 	g_toc_active = true;
-	*flags |= FLAG_RENDER;
+	*flags |= FLAG_OVERLAY;
 	return TOC;
 }
 
@@ -3215,26 +3234,39 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 			if (g_state == NORMAL)
 			{
 				g_state = NormalInput(rtd, (Uint8)g_list_nav_button, &flags, 0);
+				flags |= FLAG_OVERLAY;
 			}
 			else if (g_state == TOC)
+			{
 				TOCStepSel(g_list_nav_dir);
+				flags |= FLAG_OVERLAY;
+			}
 			else if (g_state == HELP)
+			{
 				HelpStepSelection(g_list_nav_dir, display->h);
+				flags |= FLAG_OVERLAY;
+			}
 			else if (g_state == MAIN_MENU)
+			{
 				g_main_menu_selection = (g_main_menu_selection + (g_list_nav_dir > 0 ? 1 : 2)) % 3;
+				flags |= FLAG_OVERLAY;
+			}
 			else if (g_state == OPTIONS)
+			{
 				g_options_selection = (g_options_selection + (g_list_nav_dir > 0 ? 1 : 9)) % 10;
+				flags |= FLAG_OVERLAY;
+			}
 			g_list_nav_next = SDL_GetTicks() + LIST_NAV_RATE_MS;
-			flags |= FLAG_RENDER;
-		}		if (g_page_indicator_until && SDL_TICKS_PASSED(SDL_GetTicks(), g_page_indicator_until))		{
+		}
+		if (g_page_indicator_until && SDL_TICKS_PASSED(SDL_GetTicks(), g_page_indicator_until))		{
 			g_page_indicator_until = 0;
-			if (g_state == NORMAL) flags |= FLAG_RENDER;
+			if (g_state == NORMAL) flags |= FLAG_OVERLAY;
 		}
 		if (g_action_message_until && SDL_TICKS_PASSED(SDL_GetTicks(), g_action_message_until))
 		{
 			g_action_message_until = 0;
 			g_action_message[0] = '\0';
-			if (g_state == NORMAL) flags |= FLAG_RENDER;
+			if (g_state == NORMAL) flags |= FLAG_OVERLAY;
 		}
 		if (ErmReader_IsDocValid(rtd) && rtd->doc->page_cur != g_page_indicator_page)
 		{
@@ -3242,10 +3274,12 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 			g_page_indicator_pending = 1;
 			flags |= FLAG_RENDER;
 		}
-		if (flags & FLAG_RENDER)
+		if (flags & (FLAG_RENDER | FLAG_OVERLAY))
 		{
+			bool render_content = (flags & FLAG_RENDER) != 0;
+			bool render_overlay = render_content || (flags & FLAG_OVERLAY) != 0;
 			int failed_page = rtd->doc ? rtd->doc->page_cur : 0;
-			if (Render( rtd, &failed_page ))
+			if (Render( rtd, &failed_page, render_content, render_overlay ))
 			{
 				if (!g_has_presented_frame && !g_rendered_content_this_frame)
 				{
@@ -3275,7 +3309,7 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 			/* Render may recreate the logical framebuffer after a reader rotation. */
 			display = DrawSurface();
 			g_has_presented_frame = true;
-			flags ^= FLAG_RENDER;
+			flags &= (unsigned short)~(FLAG_RENDER | FLAG_OVERLAY);
 		}
 		
 		event_count = 0;
@@ -3341,19 +3375,19 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 							StopHeldZoom();
 							g_main_menu_selection = 0;
 							g_state = MAIN_MENU;
-							flags |= FLAG_RENDER;
+							flags |= FLAG_OVERLAY;
 						}
 						else if (g_state == MAIN_MENU)
 						{
 							ListNavStop();
 							g_state = NORMAL;
-							flags |= FLAG_RENDER;
+							flags |= FLAG_OVERLAY;
 						}
 						else if (g_state == OPTIONS)
 						{
 							ListNavStop();
 							g_state = MAIN_MENU;
-							flags |= FLAG_RENDER;
+							flags |= FLAG_OVERLAY;
 						}
 						else if (g_state == TOC) g_state = TOCInput(rtd, button, &flags);
 						else if (g_state == HELP) g_state = HelpInput(rtd, button, &flags);
@@ -3363,7 +3397,7 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 					{
 						StopHeldZoom();
 						if (g_state != NORMAL || g_toc_active || g_help_active)
-						{ ListNavStop(); g_state = NORMAL; g_toc_active = g_help_active = false; flags |= FLAG_RENDER; }
+						{ ListNavStop(); g_state = NORMAL; g_toc_active = g_help_active = false; flags |= FLAG_OVERLAY; }
 						else CloseCurrentFile( rtd, &flags );
 						break;
 					}

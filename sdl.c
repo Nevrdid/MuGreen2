@@ -3346,7 +3346,9 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 					else if (g_state == OPTIONS)
 					{
 						g_state = OptionsInput(rtd, button, &flags);
-						if (IsDpadButton(button) && g_state == OPTIONS) ListNavStart(button);
+						if ((button == SDL_CONTROLLER_BUTTON_DPAD_UP
+							|| button == SDL_CONTROLLER_BUTTON_DPAD_DOWN)
+							&& g_state == OPTIONS) ListNavStart(button);
 					}
 					else if (g_state == NORMAL)
 					{

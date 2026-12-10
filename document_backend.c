@@ -714,12 +714,10 @@ int db_layout(db_doc *d, int *page, float width, float height, float em)
 	old_page = *page;
 	if (old_page < 0) old_page = 0;
 	if (old_page >= d->page_count) old_page = d->page_count - 1;
-	old_location = fz_location_from_page_number(ctx, d->doc, old_page);
-	if (old_location.chapter >= 0)
-		old_chapter_pages = fz_count_chapter_pages(ctx, d->doc, old_location.chapter);
 	/* Any cached display list and page geometry belong to the old layout. */
 	drop_list(d);
 	fz_var(bookmark);
+	fz_var(old_location);
 	fz_var(location);
 	fz_var(new_count);
 	fz_var(new_page);
@@ -730,6 +728,9 @@ int db_layout(db_doc *d, int *page, float width, float height, float em)
 	fz_var(style_css);
 	fz_try(ctx)
 	{
+		old_location = fz_location_from_page_number(ctx, d->doc, old_page);
+		if (old_location.chapter >= 0)
+			old_chapter_pages = fz_count_chapter_pages(ctx, d->doc, old_location.chapter);
 		if (old_page >= 0)
 			bookmark = fz_make_bookmark(ctx, d->doc, old_location);
 		/* Style the existing reflowable document before laying it out.

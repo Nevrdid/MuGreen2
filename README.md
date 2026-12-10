@@ -106,7 +106,7 @@ List all available built-in and discovered fonts with `ermReader -list-fonts`. F
 ./ermReader -font=/mnt/SDCARD/Fonts/AtkinsonHyperlegible-Regular.ttf /path/to/book.epub
 ```
 
-`ERMREADER_USER_CSS` remains available for additional HTML/EPUB styling and custom `@font-face` rules. Its stylesheet is loaded once when the MuPDF context is initialized.
+`ERMREADER_USER_CSS` remains available for additional HTML/EPUB styling and custom `@font-face` rules. It is loaded when the MuPDF context is initialized and refreshed when the selected reading font changes; the combined stylesheet is applied to the active reflowable document during layout.
 
 Install the matching compiler and, for cross-builds, a target sysroot containing the platform development files required by SDL2. AArch64/ARMHF builds require libdrm, libgbm, EGL and GLES2 headers and libraries for KMSDRM/OpenGL ES 2. If `SYSROOT` is not supplied, the build scripts ask the selected compiler for its sysroot with `-print-sysroot`; a compiler with no separate sysroot is supported.
 

@@ -42,6 +42,8 @@ static int   g_aa = 8;
 static char *g_reading_font;
 static char *g_font_dir;
 
+static void load_user_css(fz_context *ctx);
+
 static const char *builtin_css_family(const char *font)
 {
     if (!font) return NULL;
@@ -156,7 +158,22 @@ int db_configure_font(const char *font)
     }
     free(g_reading_font);
     g_reading_font = copy;
+    /* The live context uses the same stylesheet path as initial setup. */
+    if (g_ctx)
+        load_user_css(g_ctx);
     return 0;
+}
+
+int db_cycle_reading_font(int direction)
+{
+	static const char *families[] = { "serif", "sans-serif", "monospace" };
+	int current = 0, i;
+	if (g_reading_font) {
+		for (i = 0; i < 3; i++)
+			if (!strcmp(g_reading_font, families[i])) { current = i; break; }
+	}
+	current = (current + (direction < 0 ? 2 : 1)) % 3;
+	return db_configure_font(families[current]);
 }
 
 /* Convert an absolute filesystem path to a file URI suitable for CSS. */

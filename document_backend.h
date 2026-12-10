@@ -35,6 +35,7 @@ void db_configure(size_t store_bytes, int aa_bits);
 int db_configure_font(const char *font);
 /* Cycle through the built-in reading families and apply to the live context. */
 int db_cycle_reading_font(int direction);
+const char *db_get_reading_font(void);
 int db_configure_font_dir(const char *directory);
 int db_scan_font_catalog(void);
 void db_print_fonts(void);

@@ -2618,6 +2618,7 @@ static void RenderOptionsPanel(SDL_Surface *display, ErmReader_RTD *rtd)
 	int panel_h = 500;
 	int x, y;
 	int pad = 24, row_y, row_gap = 38, i;
+	Uint32 selected = SDL_MapRGBA(display->format, 0x2E, 0x2E, 0x5E, 0xFF);
 	char row_text[9][96], rotation[32];
 	const char *labels[9] = {
 		"Night mode", "Reading direction", "Dual-page mode",
@@ -2667,8 +2668,8 @@ static void RenderOptionsPanel(SDL_Surface *display, ErmReader_RTD *rtd)
 			labels[i], values[i]);
 		if (i == g_options_selection)
 			QueueUITextWithRowHighlightPixels(display, x + pad, item_y,
-				panel_w - 2 * pad, 28, 19, row_text[i],
-				0xF4, 0xF4, 0xF8);
+				panel_w - 2 * pad, 28, 19, row_text[i], 0xFF, 0xFF, 0x00,
+				x + 12, panel_w - 24, 32, selected);
 		else
 			DrawUtf8Pixels(display, x + pad, item_y, panel_w - 2 * pad,
 				28, 19, row_text[i], color, color, color);

@@ -138,8 +138,8 @@ static const char	*g_help_lines[] = {
 	"",
 	"D-pad          Scroll / navigate; hold to repeat",
 	"A              Cycle fit: width / height / page; select TOC entry",
-	"Select+Left    Rotate clockwise",
-	"Select+Right   Rotate anti-clockwise",
+	"Select+Left    Previous reading font",
+	"Select+Right   Next reading font",
 	"X / Y          Zoom in / zoom out",
 	"L1 / R1        Previous / next in reading order",
 	"L2 / R2        Jump -10 / +10 pages (optional)",
@@ -151,7 +151,10 @@ static const char	*g_help_lines[] = {
 	"",
 	"Reader shortcuts (hold Select in reading view)",
 	"",
-	"Hotkey+Up      Toggle spread axis (dual-page)",
+	"Hotkey+Up      Increase reading font size",
+	"Hotkey+Down    Decrease reading font size",
+	"Hotkey+Left    Previous reading font",
+	"Hotkey+Right   Next reading font",
 	"Hotkey+B       Toggle night mode",
 	"Hotkey+X       Toggle cover-page offset",
 	"Hotkey+L1      Toggle dual-page mode",
@@ -2217,7 +2220,9 @@ static int LayoutDocumentForViewport(ErmReader_RTD *rtd, SDL_Surface *display)
 			layout_w *= 0.5f;
 	}
 	page = doc->page_cur;
-	count = db_layout(doc->doc, &page, layout_w, layout_h, 12.0f);
+	count = db_layout(doc->doc, &page, layout_w, layout_h,
+		(float)(rtd->reading_font_size >= 8 && rtd->reading_font_size <= 32
+			? rtd->reading_font_size : 12));
 	if (count < 0)
 	{
 		fprintf(stderr, "ermReader: document layout failed: %s\n",
@@ -2980,27 +2985,24 @@ static void SelectChord(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags)
 			break;
 		case SDL_CONTROLLER_BUTTON_DPAD_LEFT:
 		case SDL_CONTROLLER_BUTTON_DPAD_RIGHT:
-			if (doc)
-			{
-				if (button == SDL_CONTROLLER_BUTTON_DPAD_LEFT) {
-					ErmReader_RotateRight(doc);
-					ShowActionMessage("Rotate +90");
-				} else {
-					ErmReader_RotateLeft(doc);
-					ShowActionMessage("Rotate -90");
-				}
-				doc->xoffset = doc->yoffset = 0;
+			if (db_cycle_reading_font(button == SDL_CONTROLLER_BUTTON_DPAD_LEFT ? -1 : 1) == 0) {
+				ShowActionMessage(button == SDL_CONTROLLER_BUTTON_DPAD_LEFT
+					? "Previous reading font" : "Next reading font");
+				if (doc && LayoutDocumentForViewport(rtd, display))
+					*flags |= FLAG_QUIT;
 				*flags |= FLAG_RENDER;
 			}
 			break;
 		case SDL_CONTROLLER_BUTTON_DPAD_UP:
-			if (doc && rtd->side_by_side && doc->page_count > 1)
-			{
-				rtd->spread_vertical = !rtd->spread_vertical;
-				ShowActionMessage(rtd->spread_vertical ? "Vertical spread" : "Horizontal spread");
-				doc->xoffset = doc->yoffset = 0;
+		case SDL_CONTROLLER_BUTTON_DPAD_DOWN:
+			if (doc) {
+				int delta = button == SDL_CONTROLLER_BUTTON_DPAD_UP ? 1 : -1;
+				rtd->reading_font_size += delta;
+				if (rtd->reading_font_size < 8) rtd->reading_font_size = 8;
+				if (rtd->reading_font_size > 32) rtd->reading_font_size = 32;
 				if (LayoutDocumentForViewport(rtd, display))
 					*flags |= FLAG_QUIT;
+				ShowActionMessage("Reading font size changed");
 				ErmReader_SaveSettings(rtd);
 				*flags |= FLAG_RENDER;
 			}

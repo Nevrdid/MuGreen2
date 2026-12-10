@@ -87,13 +87,13 @@ if [ ! -d "mupdf-$MUPDF_VER-source" ]; then
   exit 1
  fi
  if command -v sha256sum >/dev/null 2>&1; then
-  if ! printf '%s  %s\\n' "$MUPDF_SHA256" "$ARCHIVE" | sha256sum -c -; then
+  if ! printf '%s  %s\n' "$MUPDF_SHA256" "$ARCHIVE" | sha256sum -c -; then
    echo "Removing the invalid MuPDF archive; it will be downloaded again next time." >&2
    rm -f "$ARCHIVE"
    exit 1
   fi
  elif command -v shasum >/dev/null 2>&1; then
-  if ! printf '%s  %s\\n' "$MUPDF_SHA256" "$ARCHIVE" | shasum -a 256 -c -; then
+  if ! printf '%s  %s\n' "$MUPDF_SHA256" "$ARCHIVE" | shasum -a 256 -c -; then
    echo "Removing the invalid MuPDF archive; it will be downloaded again next time." >&2
    rm -f "$ARCHIVE"
    exit 1

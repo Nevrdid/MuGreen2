@@ -60,6 +60,7 @@ typedef enum
 } RState;
 
 static RState	g_state = NORMAL;
+static RState g_help_return_state = NORMAL;
 static void CloseCurrentFile(ErmReader_RTD *rtd, unsigned short *flags);
 
 typedef struct TOCNode
@@ -896,7 +897,7 @@ static int DrawUtf8(SDL_Surface *display, int x, int y, int max_w, int line_h,
 /* Menu and dialog geometry is expressed in actual framebuffer pixels, like
  * SDL_FillRect. Convert only the vertical metrics/font size to the CSS space
  * used by MuPDF; horizontal coordinates already round-trip unchanged. */
-static int DrawUtf8Pixels(SDL_Surface *display, int x, int y, int max_w,
+static void DrawUtf8Pixels(SDL_Surface *display, int x, int y, int max_w,
 	int line_h, int font_size, const char *utf8, Uint8 r, Uint8 g, Uint8 b)
 {
 	int css_y = (y * 3 + 2) / 4;
@@ -904,10 +905,9 @@ static int DrawUtf8Pixels(SDL_Surface *display, int x, int y, int max_w,
 	int css_font_size = (GuiScale(font_size) * 3 + 2) / 4;
 
 	if (!utf8 || !*utf8 || max_w <= 0 || css_line_h < 6)
-		return 0;
+		return;
 	QueueUIText(display, x, css_y, max_w, css_line_h, css_font_size,
 		utf8, r, g, b);
-	return line_h;
 }
 
 static void QueueUITextWithRowHighlightPixels(SDL_Surface *display,
@@ -2506,7 +2506,7 @@ static RState	OpenHelpPanel( unsigned short *flags )
 		ListNavStop();
 		g_help_active = false;
 		*flags |= FLAG_RENDER;
-		return NORMAL;
+		return g_help_return_state;
 	}
 	
 	g_toc_active = false;
@@ -2628,6 +2628,7 @@ static void RenderMainMenu(SDL_Surface *display)
 
 static void RenderOptionsPanel(SDL_Surface *display, ErmReader_RTD *rtd)
 {
+	ErmReader_Document *doc = ErmReader_IsDocValid(rtd) ? rtd->doc : NULL;
 	SDL_Rect panel, border;
 	int panel_w = display->w * 3 / 5;
 	int panel_h = GuiScale(500);
@@ -2656,11 +2657,16 @@ static void RenderOptionsPanel(SDL_Surface *display, ErmReader_RTD *rtd)
 	values[2] = rtd->side_by_side ? "On" : "Off";
 	values[3] = rtd->spread_vertical ? "Vertical" : "Horizontal";
 	values[4] = rtd->cover_page_offset ? "On" : "Off";
-	snprintf(rotation, sizeof(rotation), "%d degrees",
-		(rtd->doc ? (rtd->doc->rotation & 3) : 0) * 90);
-	values[5] = rotation;
-	values[6] = !rtd->doc ? "Unavailable" : rtd->doc->fit_method == HEIGHT ? "Height"
-		: rtd->doc->fit_method == PAGE ? "Page" : "Width";
+	if (doc) {
+		snprintf(rotation, sizeof(rotation), "%d degrees",
+			(doc->rotation & 3) * 90);
+		values[5] = rotation;
+		values[6] = doc->fit_method == HEIGHT ? "Height"
+			: doc->fit_method == PAGE ? "Page" : "Width";
+	} else {
+		values[5] = "Unavailable";
+		values[6] = "Unavailable";
+	}
 	values[7] = rtd->xbox_layout ? "Xbox" : "Nintendo";
 	values[8] = rtd->face_buttons_rotate ? "On" : "Off";
 
@@ -2714,7 +2720,10 @@ static RState MainMenuInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *fl
 		case SDL_CONTROLLER_BUTTON_A:
 			ListNavStop();
 			if (g_main_menu_selection == 0) { *flags |= FLAG_RENDER; return OPTIONS; }
-			if (g_main_menu_selection == 1) return OpenHelpPanel(flags);
+			if (g_main_menu_selection == 1) {
+				g_help_return_state = MAIN_MENU;
+				return OpenHelpPanel(flags);
+			}
 			CloseCurrentFile(rtd, flags);
 			return NORMAL;
 		default: break;
@@ -2839,7 +2848,7 @@ static RState HelpInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags)
 			ListNavStop();
 			g_help_active = false;
 			*flags |= FLAG_RENDER;
-			return NORMAL;
+			return g_help_return_state;
 		case SDL_CONTROLLER_BUTTON_LEFTSHOULDER:
 			AdjustPanelWidth(rtd, true, 1, flags);
 			break;
@@ -3328,13 +3337,24 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 						if (g_select_button_held) g_select_chord_used = true;
 						else if (g_state == NORMAL)
 						{
-							StopHeldZoom(); g_main_menu_selection = 0;
-							g_state = MAIN_MENU; flags |= FLAG_RENDER;
+							ListNavStop();
+							StopHeldZoom();
+							g_main_menu_selection = 0;
+							g_state = MAIN_MENU;
+							flags |= FLAG_RENDER;
 						}
 						else if (g_state == MAIN_MENU)
-						{ g_state = NORMAL; flags |= FLAG_RENDER; }
+						{
+							ListNavStop();
+							g_state = NORMAL;
+							flags |= FLAG_RENDER;
+						}
 						else if (g_state == OPTIONS)
-						{ g_state = MAIN_MENU; flags |= FLAG_RENDER; }
+						{
+							ListNavStop();
+							g_state = MAIN_MENU;
+							flags |= FLAG_RENDER;
+						}
 						else if (g_state == TOC) g_state = TOCInput(rtd, button, &flags);
 						else if (g_state == HELP) g_state = HelpInput(rtd, button, &flags);
 						break;

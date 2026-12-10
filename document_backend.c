@@ -728,11 +728,13 @@ int db_layout(db_doc *d, int *page, float width, float height, float em)
 	fz_var(style_css);
 	fz_try(ctx)
 	{
-		old_location = fz_location_from_page_number(ctx, d->doc, old_page);
-		if (old_location.chapter >= 0)
-			old_chapter_pages = fz_count_chapter_pages(ctx, d->doc, old_location.chapter);
-		if (old_page >= 0)
+		old_location = fz_make_location(-1, -1);
+		if (old_page >= 0) {
+			old_location = fz_location_from_page_number(ctx, d->doc, old_page);
+			if (old_location.chapter >= 0)
+				old_chapter_pages = fz_count_chapter_pages(ctx, d->doc, old_location.chapter);
 			bookmark = fz_make_bookmark(ctx, d->doc, old_location);
+		}
 		/* Style the existing reflowable document before laying it out.
 		 * MuPDF's EPUB style callback invalidates its parsed chapter cache when
 		 * this stylesheet changes. The bookmark was made before styling. */

@@ -2609,7 +2609,7 @@ static void RenderMainMenu(SDL_Surface *display)
 	border.x = x + panel_w - GuiScale(2); SDL_FillRect(display, &border, outline);
 
 	DrawUtf8Pixels(display, x + pad, y + GuiScale(20), panel_w - 2 * pad,
-		GuiScale(34), GuiScale(26), "Menu", 0xF0, 0xF0, 0xF0);
+		GuiScale(34), 26, "Menu", 0xF0, 0xF0, 0xF0);
 	for (i = 0; i < 3; i++)
 	{
 		int item_y = row_y + i * row_gap;
@@ -2619,10 +2619,10 @@ static void RenderMainMenu(SDL_Surface *display)
 				x + GuiScale(12), panel_w - GuiScale(24), GuiScale(34), selected);
 		else
 			DrawUtf8Pixels(display, x + pad, item_y, panel_w - 2 * pad,
-				GuiScale(30), GuiScale(22), items[i], 0xD0, 0xD0, 0xD0);
+				GuiScale(30), 22, items[i], 0xD0, 0xD0, 0xD0);
 	}
 	DrawUtf8Pixels(display, x + pad, y + panel_h - GuiScale(30),
-		panel_w - 2 * pad, GuiScale(20), GuiScale(14), "A: select    B: close",
+		panel_w - 2 * pad, GuiScale(20), 14, "A: select    B: close",
 		0x90, 0x90, 0xA0);
 }
 
@@ -2676,7 +2676,7 @@ static void RenderOptionsPanel(SDL_Surface *display, ErmReader_RTD *rtd)
 		SDL_MapRGBA(display->format, 0x88, 0x88, 0x98, 0xFF));
 
 	DrawUtf8Pixels(display, x + pad, y + GuiScale(18), panel_w - 2 * pad,
-		GuiScale(34), GuiScale(26), "Options", 0xF0, 0xF0, 0xF0);
+		GuiScale(34), 26, "Options", 0xF0, 0xF0, 0xF0);
 	for (i = 0; i < 10; i++) {
 		int item_y = row_y + i * row_gap;
 		int disabled = (i == 3 || i == 4) && !rtd->side_by_side;
@@ -2692,7 +2692,7 @@ static void RenderOptionsPanel(SDL_Surface *display, ErmReader_RTD *rtd)
 				GuiScale(28), GuiScale(19), row_text[i], color, color, color);
 	}
 	DrawUtf8Pixels(display, x + pad, y + panel_h - GuiScale(34),
-		panel_w - 2 * pad, GuiScale(20), GuiScale(14),
+		panel_w - 2 * pad, GuiScale(20), 14,
 		"Up/Down: choose   Left/Right or A: change   B: back",
 		0x90, 0x90, 0xA0);
 }

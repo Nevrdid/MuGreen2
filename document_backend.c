@@ -46,6 +46,12 @@ static int g_font_catalog_scanned;
 
 static void load_user_css(fz_context *ctx);
 
+/* MuPDF 1.24.11 keeps parsed EPUB chapter HTML in a document-keyed store.
+ * This internal MuPDF function purges those entries so a new user stylesheet
+ * is used when the chapters are parsed again. It is not in the public headers,
+ * but is exported by the HTML-enabled MuPDF library built by build-mupdf.sh. */
+extern void fz_purge_stored_html(fz_context *ctx, void *doc);
+
 static const char *builtin_css_family(const char *font)
 {
     if (!font) return NULL;
@@ -720,9 +726,11 @@ int db_layout(db_doc *d, int *page, float width, float height, float em)
 		if (old_page >= 0)
 			bookmark = fz_make_bookmark(ctx, d->doc,
 				fz_location_from_page_number(ctx, d->doc, old_page));
-		/* db_configure_font() may have updated the context user CSS just
-		 * before this call. MuPDF 1.24 applies it when this existing document
-		 * is laid out again; keep the bookmark on the pre-change document. */
+		/* MuPDF 1.24 reads user CSS when parsing EPUB chapter HTML, but
+		 * caches parsed chapters per document. A layout alone only invalidates
+		 * pagination; purge the old chapter HTML so it is reparsed with the
+		 * newly configured context CSS. Keep the bookmark across that purge. */
+		fz_purge_stored_html(ctx, d->doc);
 		fz_layout_document(ctx, d->doc, width, height, em);
 		new_count = fz_count_pages(ctx, d->doc);
 		if (new_count <= 0)

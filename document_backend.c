@@ -165,6 +165,11 @@ int db_configure_font(const char *font)
     return 0;
 }
 
+const char *db_get_reading_font(void)
+{
+	return g_reading_font;
+}
+
 int db_cycle_reading_font(int direction)
 {
 	static const char *builtins[] = { "serif", "sans-serif", "monospace" };

@@ -1165,7 +1165,7 @@ static void AdjustPanelWidth(ErmReader_RTD *rtd, bool help, int direction, unsig
 	if (*width < 20) *width = 20;
 	if (*width > 100) *width = 100;
 	ErmReader_SaveSettings(rtd);
-	*flags |= FLAG_RENDER;
+	*flags |= FLAG_OVERLAY;
 }
 
 static void RenderTOCContent(SDL_Surface *display, int panel_width)
@@ -1292,7 +1292,7 @@ static int	TOCGoToPage( ErmReader_RTD *rtd, TOCNode *node, unsigned short *flags
 	doc = rtd->doc;
 	if (ErmReader_GotoPage( doc, node->page, true ))
 	{
-		*flags |= FLAG_RENDER;
+		*flags |= FLAG_OVERLAY;
 		return 1;
 	}
 	return 0;
@@ -1473,7 +1473,7 @@ static RState TOCInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags)
 	{
 		case SDL_CONTROLLER_BUTTON_B:
 		case SDL_CONTROLLER_BUTTON_START:
-			ListNavStop(); g_toc_active = false; *flags |= FLAG_RENDER; return NORMAL;
+			ListNavStop(); g_toc_active = false; *flags |= FLAG_OVERLAY; return NORMAL;
 		case SDL_CONTROLLER_BUTTON_A:
 			if (g_toc_count > 0 && TOCGoToPage(rtd, g_toc_entries[g_toc_sel].node, flags))
 			{ ListNavStop(); g_toc_active = false; return NORMAL; }
@@ -1493,7 +1493,7 @@ static RState TOCInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags)
 				if (g_toc_sel != old_sel)
 				{
 					TOCListNavStart(button, dir);
-					*flags |= FLAG_RENDER;
+					*flags |= FLAG_OVERLAY;
 				}
 				else
 					ListNavStop();
@@ -1531,7 +1531,7 @@ static RState TOCInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags)
 				/* A leaf or an already-open node has no hierarchy action.
 				 * Avoid needlessly re-running the cached text composition. */
 				if (changed)
-					*flags |= FLAG_RENDER;
+					*flags |= FLAG_OVERLAY;
 			}
 			break;
 	}
@@ -2443,7 +2443,7 @@ static void SkipPages(ErmReader_Document *doc, ErmReader_RTD *rtd, int delta,
 			if (db_device_size(doc->doc, doc->page_cur,
 				(float)LogicalPDFPageScale(rtd, DrawSurface()), &page_w, &page_h))
 			{
-				*flags |= FLAG_RENDER;
+				*flags |= FLAG_OVERLAY;
 				return;
 			}
 			max_x = page_w > DrawSurface()->w ? page_w - DrawSurface()->w : 0;
@@ -2456,7 +2456,7 @@ static void SkipPages(ErmReader_Document *doc, ErmReader_RTD *rtd, int delta,
 		if (db_device_size(doc->doc, doc->page_cur,
 			(float)LogicalPDFPageScale(rtd, DrawSurface()),  &page_w, &page_h))
 		{
-			*flags |= FLAG_RENDER;
+			*flags |= FLAG_OVERLAY;
 			return;
 		}
 		max_x = page_w > DrawSurface()->w ? page_w - DrawSurface()->w : 0;
@@ -2466,7 +2466,7 @@ static void SkipPages(ErmReader_Document *doc, ErmReader_RTD *rtd, int delta,
 	if (doc->yoffset < 0) doc->yoffset = 0;
 	if (doc->xoffset > max_x) doc->xoffset = max_x;
 	if (doc->yoffset > max_y) doc->yoffset = max_y;
-	*flags |= FLAG_RENDER;
+	*flags |= FLAG_OVERLAY;
 }
 
 static void HelpStepSelection(int dir, int height)
@@ -2519,7 +2519,7 @@ static RState	OpenHelpPanel( unsigned short *flags )
 	{
 		ListNavStop();
 		g_help_active = false;
-		*flags |= FLAG_RENDER;
+		*flags |= FLAG_OVERLAY;
 		return g_help_return_state;
 	}
 	
@@ -2530,7 +2530,7 @@ static RState	OpenHelpPanel( unsigned short *flags )
 		g_help_section_open[i] = false;
 	g_help_scroll = 0;
 	g_help_selected = 0;
-	*flags |= FLAG_RENDER;
+	*flags |= FLAG_OVERLAY;
 	return HELP;
 }
 
@@ -2722,18 +2722,18 @@ static RState MainMenuInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *fl
 	switch (button)
 	{
 		case SDL_CONTROLLER_BUTTON_B:
-			ListNavStop(); *flags |= FLAG_RENDER; return NORMAL;
+			ListNavStop(); *flags |= FLAG_OVERLAY; return NORMAL;
 		case SDL_CONTROLLER_BUTTON_DPAD_UP:
 		case SDL_CONTROLLER_BUTTON_DPAD_LEFT:
 			g_main_menu_selection = (g_main_menu_selection + 2) % 3;
-			*flags |= FLAG_RENDER; break;
+			*flags |= FLAG_OVERLAY; break;
 		case SDL_CONTROLLER_BUTTON_DPAD_DOWN:
 		case SDL_CONTROLLER_BUTTON_DPAD_RIGHT:
 			g_main_menu_selection = (g_main_menu_selection + 1) % 3;
-			*flags |= FLAG_RENDER; break;
+			*flags |= FLAG_OVERLAY; break;
 		case SDL_CONTROLLER_BUTTON_A:
 			ListNavStop();
-			if (g_main_menu_selection == 0) { *flags |= FLAG_RENDER; return OPTIONS; }
+			if (g_main_menu_selection == 0) { *flags |= FLAG_OVERLAY; return OPTIONS; }
 			if (g_main_menu_selection == 1) {
 				g_help_return_state = MAIN_MENU;
 				return OpenHelpPanel(flags);
@@ -2754,17 +2754,17 @@ static RState OptionsInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *fla
 	if (button == SDL_CONTROLLER_BUTTON_B || button == SDL_CONTROLLER_BUTTON_START)
 	{
 		ListNavStop();
-		*flags |= FLAG_RENDER;
+		*flags |= FLAG_OVERLAY;
 		return MAIN_MENU;
 	}
 	if (button == SDL_CONTROLLER_BUTTON_DPAD_UP) {
 		g_options_selection = (g_options_selection + 9) % 10;
-		*flags |= FLAG_RENDER;
+		*flags |= FLAG_OVERLAY;
 		return OPTIONS;
 	}
 	if (button == SDL_CONTROLLER_BUTTON_DPAD_DOWN) {
 		g_options_selection = (g_options_selection + 1) % 10;
-		*flags |= FLAG_RENDER;
+		*flags |= FLAG_OVERLAY;
 		return OPTIONS;
 	}
 	if (button == SDL_CONTROLLER_BUTTON_DPAD_LEFT)
@@ -2846,7 +2846,10 @@ static RState OptionsInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *fla
 	ErmReader_SaveSettings(rtd);
 	if (doc && (g_options_selection == 5 || g_options_selection == 6))
 		ErmReader_SaveDocumentState(doc);
-	*flags |= FLAG_RENDER;
+	if (g_options_selection <= 6)
+		*flags |= FLAG_RENDER;
+	else
+		*flags |= FLAG_OVERLAY;
 	return OPTIONS;
 }
 
@@ -2861,7 +2864,7 @@ static RState HelpInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags)
 		case SDL_CONTROLLER_BUTTON_START:
 			ListNavStop();
 			g_help_active = false;
-			*flags |= FLAG_RENDER;
+			*flags |= FLAG_OVERLAY;
 			return g_help_return_state;
 		case SDL_CONTROLLER_BUTTON_LEFTSHOULDER:
 			AdjustPanelWidth(rtd, true, 1, flags);
@@ -2875,7 +2878,7 @@ static RState HelpInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags)
 			{
 				HelpStepSelection(dir, DrawSurface()->h);
 				HelpListNavStart(button, dir);
-				*flags |= FLAG_RENDER;
+				*flags |= FLAG_OVERLAY;
 			}
 			else if (section >= 0
 				&& (button == SDL_CONTROLLER_BUTTON_DPAD_LEFT
@@ -2894,7 +2897,7 @@ static RState HelpInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags)
 					}
 					if (g_help_scroll > HelpMaxScrollForHeight(DrawSurface()->h))
 						g_help_scroll = HelpMaxScrollForHeight(DrawSurface()->h);
-					*flags |= FLAG_RENDER;
+					*flags |= FLAG_OVERLAY;
 				}
 			}
 			break;
@@ -2911,7 +2914,7 @@ static RState	OpenTOCPanel( ErmReader_RTD *rtd, unsigned short *flags )
 	if (g_toc_active)
 	{
 		g_toc_active = false;
-		*flags |= FLAG_RENDER;
+		*flags |= FLAG_OVERLAY;
 		return NORMAL;
 	}
 	
@@ -2923,7 +2926,7 @@ static RState	OpenTOCPanel( ErmReader_RTD *rtd, unsigned short *flags )
 	CollapseTOCBranches(g_toc);
 	SyncTOCToPage( rtd->doc->page_cur );
 	g_toc_active = true;
-	*flags |= FLAG_RENDER;
+	*flags |= FLAG_OVERLAY;
 	return TOC;
 }
 

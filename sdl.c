@@ -2987,6 +2987,11 @@ static void SelectChord(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags)
 		case SDL_CONTROLLER_BUTTON_DPAD_LEFT:
 		case SDL_CONTROLLER_BUTTON_DPAD_RIGHT:
 			if (db_cycle_reading_font(button == SDL_CONTROLLER_BUTTON_DPAD_LEFT ? -1 : 1) == 0) {
+				const char *family = db_get_reading_font();
+				if (family) {
+					snprintf(rtd->reading_font, sizeof(rtd->reading_font), "%s", family);
+					ErmReader_SaveSettings(rtd);
+				}
 				ShowActionMessage(button == SDL_CONTROLLER_BUTTON_DPAD_LEFT
 					? "Previous reading font" : "Next reading font");
 				if (doc && db_is_reflowable(doc->doc)) {

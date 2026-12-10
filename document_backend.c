@@ -19,6 +19,8 @@
 #include "font_catalog.h"
 #include "ermreader.h"
 
+#define DB_DISPLAY_LIST_CACHE_SIZE 2
+
 struct db_doc {
 	fz_context	*ctx;
 	fz_document	*doc;
@@ -29,9 +31,14 @@ struct db_doc {
 	unsigned char	*page_warning_reported;
 	fz_rect		*page_bounds;
 	unsigned char	*page_bounds_valid;
-	/* cached display list */
+	/* A two-page LRU keeps both sides of a spread reusable. The active
+	 * pointer aliases one cache entry and owns no separate reference. */
 	fz_display_list	*list;
 	int		list_page;
+	fz_display_list	*list_cache[DB_DISPLAY_LIST_CACHE_SIZE];
+	int		list_cache_page[DB_DISPLAY_LIST_CACHE_SIZE];
+	unsigned long long list_cache_used[DB_DISPLAY_LIST_CACHE_SIZE];
+	unsigned long long list_cache_clock;
 	fz_rect		bounds;		/* page bounds (may not start at 0,0) */
 };
 
@@ -599,6 +606,8 @@ db_open_result db_open(const char *path, db_doc **out, char *message, size_t mes
 	}
 	d->ctx = ctx;
 	d->list_page = -1;
+	for (int i = 0; i < DB_DISPLAY_LIST_CACHE_SIZE; i++)
+		d->list_cache_page[i] = -1;
 	fz_var(password_required);
 	fz_var(tracking_alloc_failed);
 	fz_try(ctx)
@@ -677,10 +686,18 @@ static void set_error(db_doc *d, const char *message)
 
 static void drop_list(db_doc *d)
 {
-	if (d->list)
-		fz_drop_display_list(d->ctx, d->list);
+	int i;
+
+	for (i = 0; i < DB_DISPLAY_LIST_CACHE_SIZE; i++) {
+		if (d->list_cache[i])
+			fz_drop_display_list(d->ctx, d->list_cache[i]);
+		d->list_cache[i] = NULL;
+		d->list_cache_page[i] = -1;
+		d->list_cache_used[i] = 0;
+	}
 	d->list = NULL;
 	d->list_page = -1;
+	d->list_cache_clock = 0;
 }
 
 void db_close(db_doc *d)
@@ -878,7 +895,8 @@ static int ensure_page(db_doc *d, int pageno)
 	fz_display_list *list = NULL;
 	fz_device *dev = NULL;
 	fz_cookie cookie = { 0 };
-	int ok = 1;
+	unsigned long long oldest;
+	int i, slot = -1, ok = 1;
 
 	if (pageno < 0 || pageno >= d->page_count)
 	{
@@ -887,9 +905,33 @@ static int ensure_page(db_doc *d, int pageno)
 	}
 	if (ensure_bounds(d, pageno))
 		return -1;
+
 	if (d->list && d->list_page == pageno)
 		return 0;
-	drop_list(d);
+
+	/* Reuse either cached spread page before building a new display list. */
+	for (i = 0; i < DB_DISPLAY_LIST_CACHE_SIZE; i++) {
+		if (d->list_cache[i] && d->list_cache_page[i] == pageno) {
+			d->list = d->list_cache[i];
+			d->list_page = pageno;
+			d->list_cache_used[i] = ++d->list_cache_clock;
+			return 0;
+		}
+	}
+
+	/* Prefer an empty slot; otherwise replace the least recently used page. */
+	oldest = 0;
+	for (i = 0; i < DB_DISPLAY_LIST_CACHE_SIZE; i++) {
+		if (!d->list_cache[i]) {
+			slot = i;
+			break;
+		}
+		if (slot < 0 || d->list_cache_used[i] < oldest) {
+			slot = i;
+			oldest = d->list_cache_used[i];
+		}
+	}
+
 	fz_var(page);
 	fz_var(list);
 	fz_var(dev);
@@ -900,16 +942,12 @@ static int ensure_page(db_doc *d, int pageno)
 		dev = fz_new_list_device(ctx, list);
 		fz_run_page(ctx, page, dev, fz_identity, &cookie);
 		fz_close_device(ctx, dev);
-		d->list = list;
-		list = NULL;
-		d->list_page = pageno;
 		if (cookie.errors > 0)
 			d->page_errors[pageno] = 1;
 	}
 	fz_always(ctx)
 	{
 		if (dev) fz_drop_device(ctx, dev);
-		if (list) fz_drop_display_list(ctx, list);
 		if (page) fz_drop_page(ctx, page);
 	}
 	fz_catch(ctx)
@@ -917,9 +955,21 @@ static int ensure_page(db_doc *d, int pageno)
 		set_error(d, fz_caught_message(ctx));
 		ok = 0;
 	}
-	if (ok)
-		d->last_error[0] = 0;
-	return ok ? 0 : -1;
+	if (!ok) {
+		if (list) fz_drop_display_list(ctx, list);
+		return -1;
+	}
+
+	/* Publish only a fully built list; a failed page must not evict a good one. */
+	if (d->list_cache[slot])
+		fz_drop_display_list(ctx, d->list_cache[slot]);
+	d->list_cache[slot] = list;
+	d->list_cache_page[slot] = pageno;
+	d->list_cache_used[slot] = ++d->list_cache_clock;
+	d->list = list;
+	d->list_page = pageno;
+	d->last_error[0] = 0;
+	return 0;
 }
 
 int db_page_size(db_doc *d, int page, float *w, float *h)

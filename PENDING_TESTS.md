@@ -135,3 +135,4 @@ A code review or commit is not a build/device test. Record failures only while t
 - [ ] Time initial opening/layout of a large EPUB on the Cortex-A53 device; record document size, chapter/page count if known, viewport dimensions, and elapsed time. Compare the initial A4 pagination plus viewport layout cost.
 - [ ] Verify page-count reports the documented initial 595x842-point EPUB pagination count and that the in-reader count may differ with viewport size, rotation, or dual-page mode.
 - [ ] Check embedded EPUB fonts and a custom user CSS @font-face font on the target device.
+- [ ] Verify Select+Left/Right reading-family shortcuts are ignored for fixed-layout PDF/CBZ/CBR documents and still change the family with no document open or while reading an EPUB.

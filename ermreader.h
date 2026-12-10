@@ -75,6 +75,7 @@ typedef struct {
 	int gui_font_size;
 	/* Reflowable book typography, in MuPDF points. */
 	int reading_font_size;
+	char reading_font[128];
 	/* Explicit command-line startup overrides; applied after restoring document state. */
 	int startup_rotation;
 	bool startup_rotation_set;

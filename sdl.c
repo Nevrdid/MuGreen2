@@ -3003,8 +3003,8 @@ static void SelectChord(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags)
 					snprintf(message, sizeof(message), "Font: %.68s",
 						family ? family : "Default");
 				}
-				/* Queue the feedback after the reopen/layout operation and
-				 * request a frame even when the document is fixed-layout. */
+				/* Queue feedback after the live-document relayout and request a
+				 * frame even when the document is fixed-layout. */
 				ShowActionMessage(message);
 				*flags |= FLAG_RENDER;
 			}

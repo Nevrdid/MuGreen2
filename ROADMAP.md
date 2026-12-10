@@ -50,8 +50,8 @@ This file describes work that is still ahead. Completed features and implementat
 
 ### Geometry and cache strategy
 
-- The per-page bounds cache is implemented: `db_page_size()` and `db_device_size()` go through `ensure_bounds()` only and no longer build or evict a display-list entry merely to answer geometry queries. Keep bounds caching distinct from display-list caching. Remaining work is target-device verification; see [PENDING_TESTS.md](PENDING_TESTS.md).
-- Prioritise a bounded multi-page display-list LRU cache. The current effectively one-page display-list cache can repeatedly rebuild a page when alternating between the two pages of a spread; the bounds cache removes geometry queries as a source of churn, making display-list reuse the next likely performance improvement. Size the LRU with handheld memory limits in mind and validate it with profiling on real spread workloads.
+- Keep the per-page bounds cache independent from display-list caching: geometry queries must not build or evict display lists. The bounds cache and two-entry display-list LRU are implemented; target verification and memory/latency comparison remain in [PENDING_TESTS.md](PENDING_TESTS.md).
+- Reuse the `fz_page` loaded during a bounds-cache miss when constructing its display list, avoiding a second page load. When bounds are already cached, load the page only once for display-list construction.
 - Compare performance against the last known-good build using the same PDF, spread layout, zoom level, and device settings.
 - Expose anti-aliasing as an `-aa=` option and verify its effect.
 - Make render-failure diagnostics actionable and bounded: log once per page, add timestamps and a log-size/rotation policy, and keep README claims aligned with actual behaviour.
@@ -107,4 +107,3 @@ This file describes work that is still ahead. Completed features and implementat
 ### Backend and UI hardening
 
 - Follow symlinked font files safely during catalogue scanning, or report that they are deliberately unsupported instead of silently ignoring them.
-- Reuse the loaded `fz_page` between bounds lookup and display-list construction so a page is not loaded twice, particularly for CBZ/CBR archives.

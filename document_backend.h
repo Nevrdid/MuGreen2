@@ -31,7 +31,7 @@ typedef struct {
 } db_outline_item;
 void db_configure(size_t store_bytes, int aa_bits);
 /* Select a built-in reading family (serif, sans-serif, monospace) or a readable
- * external font file. Must be called before the first document is opened. */
+ * external font file. May be changed at runtime; the active MuPDF context is updated. */
 int db_configure_font(const char *font);
 /* Cycle through the built-in reading families and apply to the live context. */
 int db_cycle_reading_font(int direction);

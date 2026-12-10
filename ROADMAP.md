@@ -95,7 +95,6 @@ This file describes work that is still ahead. Completed features and implementat
 
 ### Build, release, and dependency tracking
 
-- Verify and correct the checksum format strings in `build-mupdf.sh`: the current `printf` format may emit a literal backslash-n, breaking `sha256sum -c` on a fresh extraction.
 - Add generated Makefile header dependencies with `-MMD -MP`, include the generated dependency files, and remove them in `clean`.
 - Disable `FZ_ENABLE_SVG` in the MuPDF build unless SVG becomes an intentionally supported input format.
 - Expand `THIRD_PARTY.md` to cover the actual `mupdf-third` bundled components (including FreeType, HarfBuzz, libjpeg, zlib, OpenJPEG, and JBIG2) and the URW Base-35 fonts. Confirm the exact notice/credit obligations for binary distributions.

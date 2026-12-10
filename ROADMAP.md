@@ -51,7 +51,6 @@ This file describes work that is still ahead. Completed features and implementat
 ### Geometry and cache strategy
 
 - Keep the per-page bounds cache independent from display-list caching: geometry queries must not build or evict display lists. The bounds cache and two-entry display-list LRU are implemented; target verification and memory/latency comparison remain in [PENDING_TESTS.md](PENDING_TESTS.md).
-- Reuse the `fz_page` loaded during a bounds-cache miss when constructing its display list, avoiding a second page load. When bounds are already cached, load the page only once for display-list construction.
 - Compare performance against the last known-good build using the same PDF, spread layout, zoom level, and device settings.
 - Expose anti-aliasing as an `-aa=` option and verify its effect.
 - Make render-failure diagnostics actionable and bounded: log once per page, add timestamps and a log-size/rotation policy, and keep README claims aligned with actual behaviour.
